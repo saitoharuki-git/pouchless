@@ -14,8 +14,8 @@ export type DayStart = { hours: number; minutes: number };
  */
 export function dayOf(moment: Date, dayStart: DayStart, timeZone: string): Day {
   const local = new TZDate(moment.getTime(), timeZone);
-  const minutesIntoDate = local.getHours() * 60 + local.getMinutes();
+  const minutesSinceMidnight = local.getHours() * 60 + local.getMinutes();
   const dayStartMinutes = dayStart.hours * 60 + dayStart.minutes;
-  const date = minutesIntoDate < dayStartMinutes ? subDays(local, 1) : local;
+  const date = minutesSinceMidnight < dayStartMinutes ? subDays(local, 1) : local;
   return format(date, "yyyy-MM-dd");
 }

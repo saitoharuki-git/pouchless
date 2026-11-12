@@ -7,7 +7,7 @@ interface PouchlessDB extends DBSchema {
   logs: { key: string; value: StoredLog };
 }
 
-export type Storage = {
+export type LogStore = {
   listLogs(): Promise<Log[]>;
   addLog(log: Log): Promise<void>;
 };
@@ -22,7 +22,7 @@ const toStoredLog = (log: Log): StoredLog => ({
   timestamp: log.timestamp.getTime(),
 });
 
-export async function openStorage(): Promise<Storage> {
+export async function openLogStore(): Promise<LogStore> {
   // Ask the browser not to evict our data under storage pressure.
   void navigator.storage?.persist?.();
 

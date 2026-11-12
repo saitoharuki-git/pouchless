@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { computeSnapshot, type DayStart, type Log } from "../core";
-import type { Storage } from "../storage/storage";
+import type { LogStore } from "../storage/storage";
 
 // Fixed for now; becomes a setting later.
 const DAY_START: DayStart = { hours: 4, minutes: 0 };
 
-export function App({ storage }: { storage: Storage }) {
+export function App({ store }: { store: LogStore }) {
   const [logs, setLogs] = useState<Log[] | null>(null);
 
   useEffect(() => {
-    void storage.listLogs().then(setLogs);
-  }, [storage]);
+    void store.listLogs().then(setLogs);
+  }, [store]);
 
   if (logs === null) return null;
 
@@ -23,7 +23,7 @@ export function App({ storage }: { storage: Storage }) {
 
   async function logPouch() {
     const log: Log = { id: crypto.randomUUID(), timestamp: new Date() };
-    await storage.addLog(log);
+    await store.addLog(log);
     setLogs((current) => [...(current ?? []), log]);
   }
 
