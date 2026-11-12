@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import { format, subDays } from "date-fns";
+import { addDays as addCalendarDays, differenceInCalendarDays, format, parseISO, subDays } from "date-fns";
 
 /** A Day, written as the calendar date it starts on, e.g. "2026-11-12". */
 export type Day = string;
@@ -18,4 +18,14 @@ export function dayOf(moment: Date, dayStart: DayStart, timeZone: string): Day {
   const dayStartMinutes = dayStart.hours * 60 + dayStart.minutes;
   const date = minutesSinceMidnight < dayStartMinutes ? subDays(local, 1) : local;
   return format(date, "yyyy-MM-dd");
+}
+
+/** The Day `count` Days after `day` (or before, when negative). */
+export function addDays(day: Day, count: number): Day {
+  return format(addCalendarDays(parseISO(day), count), "yyyy-MM-dd");
+}
+
+/** How many Days `to` is after `from` (negative when before). */
+export function daysBetween(from: Day, to: Day): number {
+  return differenceInCalendarDays(parseISO(to), parseISO(from));
 }

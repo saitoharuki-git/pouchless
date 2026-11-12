@@ -3,10 +3,12 @@ import { computeSnapshot } from "./index";
 
 const tokyo = "Asia/Tokyo";
 const fourAm = { hours: 4, minutes: 0 };
+const plans = [{ baseline: 10, pace: "steady", startDay: "2026-01-01" }] as const;
 
 describe("Day boundary", () => {
   it("counts a Pouch logged at 1am toward the previous Day", () => {
     const snapshot = computeSnapshot({
+      plans,
       logTimestamps: [new Date("2026-11-12T01:00:00+09:00")],
       dayStart: fourAm,
       timeZone: tokyo,
@@ -19,6 +21,7 @@ describe("Day boundary", () => {
 
   it("counts a Pouch logged exactly at the day-start time toward the new Day", () => {
     const snapshot = computeSnapshot({
+      plans,
       logTimestamps: [
         new Date("2026-11-12T03:59:59+09:00"),
         new Date("2026-11-12T04:00:00+09:00"),
@@ -45,6 +48,7 @@ describe("Day boundary across daylight saving", () => {
     ];
 
     const lateNight = computeSnapshot({
+      plans,
       logTimestamps,
       dayStart: fourAm,
       timeZone: newYork,
@@ -54,6 +58,7 @@ describe("Day boundary across daylight saving", () => {
     expect(lateNight.usedToday).toBe(2);
 
     const morning = computeSnapshot({
+      plans,
       logTimestamps,
       dayStart: fourAm,
       timeZone: newYork,
@@ -73,6 +78,7 @@ describe("Day boundary across daylight saving", () => {
     ];
 
     const lateNight = computeSnapshot({
+      plans,
       logTimestamps,
       dayStart: fourAm,
       timeZone: newYork,
@@ -82,6 +88,7 @@ describe("Day boundary across daylight saving", () => {
     expect(lateNight.usedToday).toBe(3);
 
     const morning = computeSnapshot({
+      plans,
       logTimestamps,
       dayStart: fourAm,
       timeZone: newYork,

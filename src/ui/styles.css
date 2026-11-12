@@ -16,11 +16,6 @@ body {
   gap: 2rem;
 }
 
-.used {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
 .count {
   font-size: 3rem;
   font-weight: 700;
@@ -40,4 +35,86 @@ body {
 
 .log-pouch:active {
   transform: scale(0.96);
+}
+
+.left {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.left.over {
+  color: #c0392b;
+}
+
+.plan-facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.plan-facts dt {
+  opacity: 0.7;
+}
+
+.plan-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.setup {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+
+.setup form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.field input:not([type="radio"]) {
+  font-size: 1.5rem;
+  padding: 0.5rem;
+}
+
+.pace {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 1.1rem;
+}
+
+.error {
+  margin: 0;
+  color: #c0392b;
+}
+
+.quit-preview {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.start {
+  font-size: 1.25rem;
+  padding: 0.75rem;
+  border: none;
+  border-radius: 0.5rem;
+  color: white;
+  background: #2f7d5b;
+}
+
+.start:disabled {
+  opacity: 0.5;
 }
