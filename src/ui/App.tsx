@@ -7,6 +7,7 @@ const DAY_START: DayStart = { hours: 4, minutes: 0 };
 
 export function App({ store }: { store: LogStore }) {
   const [logs, setLogs] = useState<Log[] | null>(null);
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     void store.listLogs().then(setLogs);
@@ -18,13 +19,14 @@ export function App({ store }: { store: LogStore }) {
     logTimestamps: logs.map((log) => log.timestamp),
     dayStart: DAY_START,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    now: new Date(),
+    now,
   });
 
   async function logPouch() {
     const log: Log = { id: crypto.randomUUID(), timestamp: new Date() };
     await store.addLog(log);
     setLogs((current) => [...(current ?? []), log]);
+    setNow(log.timestamp);
   }
 
   return (

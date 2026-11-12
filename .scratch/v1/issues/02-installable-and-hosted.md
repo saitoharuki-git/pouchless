@@ -11,3 +11,7 @@
 - [ ] `navigator.storage.persist()` is requested on startup
 - [ ] The app is deployed to free static hosting with a repeatable deploy step (documented in the README)
 - [ ] Checked by hand on an iPhone: adding to the home screen works, it opens full-screen, it logs offline, and Logs survive closing and reopening
+
+## Comments
+
+From the ticket 01 retro: `.github/workflows/check.yml` already runs `npm run check` and `npm run build` on every push. Make the deploy job depend on it (or run `npm run check` before deploying), so a failing build is never published.

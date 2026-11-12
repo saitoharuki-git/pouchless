@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error"
+  },
+  "ignorePatterns": ["dist"],
+  "overrides": [
+    {
+      "files": ["src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*", "!date-fns", "!@date-fns/tz", "!vitest"],
+                "message": "The core is pure: it may import only its own files, date-fns and @date-fns/tz (see .scratch/v1/spec.md, Core)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

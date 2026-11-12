@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "oxlint --deny-warnings",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "prepare": "simple-git-hooks"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -22,8 +25,16 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.93.0",
+    "simple-git-hooks": "^2.14.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "npm run check"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

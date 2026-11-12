@@ -10,6 +10,16 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## Closing a ticket
+
+When a ticket's work is committed, close it in the same commit:
+
+1. Tick every acceptance box that is met (`- [x]`). Leave any unmet box unticked and say why in the comment.
+2. Set `Status: resolved`.
+3. Append a note under `## Comments`: the commit SHAs, and anything checked only by reading the code rather than by running it.
+
+A ticket is unblocked when every ticket in its `Blocked by:` line is `resolved`.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
