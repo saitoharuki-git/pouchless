@@ -16,7 +16,7 @@ When a ticket's work is committed, close it in the same commit:
 
 1. Tick every acceptance box that is met (`- [x]`). Leave any unmet box unticked and say why in the comment.
 2. Set `Status: resolved`.
-3. Append a note under `## Comments`: the commit SHAs, and anything checked only by reading the code rather than by running it.
+3. Append a note under `## Comments`: the SHAs of any earlier commits for the ticket (the closing commit can't name itself, so it is implied), and anything checked only by reading the code rather than by running it.
 
 A ticket is unblocked when every ticket in its `Blocked by:` line is `resolved`.
 
