@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { dayOf, type DayStart, type Log, type Pace, type Plan } from "../core";
+import { startPlan, type DayStart, type Log, type Plan, type PlanChoice } from "../core";
 import type { AppStore } from "../storage/storage";
 import { Setup } from "./Setup";
 import { Today } from "./Today";
@@ -11,6 +11,10 @@ type Loaded = { logs: Log[]; plans: Plan[] };
 
 export function App({ store }: { store: AppStore }) {
   const [data, setData] = useState<Loaded | null>(null);
+  // App is the only place that reads the clock: once into state here, and in its own
+  // async handlers (e.g. logPouch). Screens get `now` as a prop. oxlint's react(purity)
+  // rule rejects `new Date()` in a handler that a screen declares and passes straight
+  // to an event prop.
   const [now, setNow] = useState(() => new Date());
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -24,15 +28,14 @@ export function App({ store }: { store: AppStore }) {
 
   const [firstPlan, ...laterPlans] = data.plans;
   if (firstPlan === undefined) {
-    async function startPlan({ baseline, pace }: { baseline: number; pace: Pace }) {
-      // The Plan starts on the Day setup is finished.
+    async function finishSetup(choice: PlanChoice) {
       const finishedAt = new Date();
-      const plan: Plan = { baseline, pace, startDay: dayOf(finishedAt, DAY_START, timeZone) };
+      const plan = startPlan(choice, { now: finishedAt, dayStart: DAY_START, timeZone });
       await store.addPlan(plan);
       setData((current) => current && { ...current, plans: [plan] });
       setNow(finishedAt);
     }
-    return <Setup dayStart={DAY_START} timeZone={timeZone} now={now} onStart={startPlan} />;
+    return <Setup clock={{ now, dayStart: DAY_START, timeZone }} onStart={finishSetup} />;
   }
 
   async function logPouch() {

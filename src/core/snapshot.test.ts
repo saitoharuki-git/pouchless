@@ -22,10 +22,7 @@ describe("Day boundary", () => {
   it("counts a Pouch logged exactly at the day-start time toward the new Day", () => {
     const snapshot = computeSnapshot({
       plans,
-      logTimestamps: [
-        new Date("2026-11-12T03:59:59+09:00"),
-        new Date("2026-11-12T04:00:00+09:00"),
-      ],
+      logTimestamps: [new Date("2026-11-12T03:59:59+09:00"), new Date("2026-11-12T04:00:00+09:00")],
       dayStart: fourAm,
       timeZone: tokyo,
       now: new Date("2026-11-12T04:00:00+09:00"),

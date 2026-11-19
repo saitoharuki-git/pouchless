@@ -1,7 +1,6 @@
 import { addDays, dayOf, daysBetween, type Day, type DayStart } from "./day";
 
 export type { Day, DayStart };
-export { dayOf };
 
 /** The record that one Pouch was used at a particular moment. */
 export type Log = { id: string; timestamp: Date };
@@ -34,6 +33,26 @@ export type Plan = {
   /** The Day the Plan starts, at the Baseline. */
   startDay: Day;
 };
+
+/** What the user chooses at setup. */
+export type PlanChoice = { baseline: number; pace: Pace };
+
+/** The moment to judge, and how to turn it into a Day. */
+export type Clock = {
+  now: Date;
+  dayStart: DayStart;
+  /** IANA time zone, e.g. "Asia/Tokyo". */
+  timeZone: string;
+};
+
+/** A Plan that starts on the Day of `clock.now`, at the chosen Baseline and Pace. */
+export function startPlan(choice: PlanChoice, clock: Clock): Plan {
+  return {
+    baseline: choice.baseline,
+    pace: choice.pace,
+    startDay: dayOf(clock.now, clock.dayStart, clock.timeZone),
+  };
+}
 
 export type SnapshotInput = {
   /** Every Plan so far, oldest first; the last one is current. */
@@ -74,8 +93,7 @@ export function computeSnapshot(input: SnapshotInput): Snapshot {
     Math.max(0, Math.floor(daysBetween(plan.startDay, today) / interval)),
   );
   const dailyLimit = plan.baseline - stepsTaken;
-  const nextStepDay =
-    dailyLimit > 0 ? addDays(plan.startDay, (stepsTaken + 1) * interval) : null;
+  const nextStepDay = dailyLimit > 0 ? addDays(plan.startDay, (stepsTaken + 1) * interval) : null;
   const quitDate =
     nextStepDay === null
       ? addDays(plan.startDay, plan.baseline * interval)

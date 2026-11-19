@@ -1,7 +1,9 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "react", "import"],
-  "categories": { "correctness": "error" },
+  "categories": {
+    "correctness": "error"
+  },
   "rules": {
     "react-hooks/rules-of-hooks": "error",
     "react-hooks/exhaustive-deps": "error"
@@ -20,6 +22,41 @@
                 "message": "The core is pure: it may import only its own files, date-fns and @date-fns/tz (see .scratch/v1/spec.md, Core)."
               }
             ]
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "setDate",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "setUTCDate",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "setHours",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "setUTCHours",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "setMinutes",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "setUTCMinutes",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "setTime",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
+          },
+          {
+            "property": "getTimezoneOffset",
+            "message": "Do Day arithmetic with date-fns or @date-fns/tz, not by mutating Dates or by offset maths (see .scratch/v1/spec.md, Core)."
           }
         ]
       }

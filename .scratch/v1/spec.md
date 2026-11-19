@@ -97,7 +97,7 @@ A web app for me only, added to my iPhone home screen so it opens like an app an
   - **Storage**: IndexedDB (through a thin wrapper such as `idb`) holding Logs, the Plan history and settings. It only converts between stored records and the core's plain data types. On startup it calls `navigator.storage.persist()`.
   - **Backup**: export writes Logs, the Plan history and settings as one versioned JSON file (downloaded or shared through the iOS share sheet). Import reads a file, validates it with the core, asks for confirmation, then replaces everything in storage in one transaction. Nothing is changed if validation fails.
   - **UI**: React screens for setup, Today (big +1 button, Pouches left, Streak), history / Day detail, Plan (next Step, Quit Date, Repeat Step, change Pace, New Plan) and settings (day-start time, export, import). These are thin views over the core's output. The Today screen recomputes when the app comes back to the foreground and at the next day-start time.
-- **Core interface (the one seam)**: a single pure entry point that takes:
+- **Core interface (the main seam)**: a pure snapshot function that takes:
   - the Plan history: for each Plan, its Baseline, its start Day, and an ordered list of adjustments (a Pace change on Day d, or a Repeat Step on Day d), plus the initial Pace
   - all Log timestamps
   - the day-start time and the IANA time zone to use
@@ -113,14 +113,14 @@ A web app for me only, added to my iPhone home screen so it opens like an app an
 - **Slip**: a Day where Pouches used > Daily Limit. It resets the Streak only; it is never fed back into the Plan.
 - **New Plan**: appends a new Plan to the Plan history, starting today with a new Baseline and Pace. Earlier Days keep being judged against the Plan that was in effect for them. Logs are never deleted by a New Plan.
 - **Logs**: each Log is just an id and a timestamp. A Log can be created at "now" or at an earlier time chosen by the user, never in the future, and can be deleted. No strength, brand or notes.
-- **Baseline validation**: a whole number of at least 1.
+- **Baseline validation**: a whole number from 1 to 999 (the cap keeps Quit Dates within a valid year), owned by the core's `parseBaseline`.
 - **Backup format**: a single JSON object with a format version, Logs (id + ISO timestamp), the Plan history and settings. The core owns parsing and validation: given unknown input, it returns either valid app data or a list of errors, so a bad file can never reach storage.
 - **Respects ADR-0001**: fixed-step taper with manual Repeat Step; no earned or automatic slowdown.
 - **Respects ADR-0002**: home-screen web app, not native; no widgets.
 
 ## Testing Decisions
 
-- **One seam**: tests drive only the core module's public entry points (the snapshot function and the backup parser), with plain value inputs (Plan history, Log timestamps, day-start time, a fixed IANA time zone, a fixed "now") and assert on the returned snapshot. No tests reach into internal helpers. Internal structure can be refactored freely as long as snapshots stay the same.
+- **Core seams**: tests drive only the core module's public entry points, with plain value inputs (Plan history, Log timestamps, day-start time, a fixed IANA time zone, a fixed "now") and assert on what they return. The snapshot function and the backup parser are the main ones. Every domain rule the UI needs lives in the core, so when a rule doesn't fit those two (e.g. `parseBaseline`, `startPlan`), the core exposes a small pure entry point for it, and that entry point gets its own tests. No tests reach into internal helpers. Internal structure can be refactored freely as long as the entry points' outputs stay the same.
 - **Framework**: Vitest, running the core in Node with no browser needed.
 - **What a good test looks like**: describes a scenario in domain terms ("Baseline 10, Steady, 8 Days in, used 9 yesterday") and checks only observable outputs (limit, left, Streak, Quit Date, Slip flags).
 - **Scenarios to cover**:

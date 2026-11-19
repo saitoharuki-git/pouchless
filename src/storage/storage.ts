@@ -36,6 +36,13 @@ export async function openAppStore(): Promise<AppStore> {
       if (oldVersion < 1) db.createObjectStore("logs", { keyPath: "id" });
       if (oldVersion < 2) db.createObjectStore("plans", { autoIncrement: true });
     },
+    blocking() {
+      // Another page (e.g. a newer version of the app) needs to upgrade or delete
+      // the database. Holding this connection open would stall it forever, so
+      // let go and reload to pick up the new version.
+      db.close();
+      location.reload();
+    },
   });
 
   return {

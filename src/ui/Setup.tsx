@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { computeSnapshot, dayOf, paceInterval, parseBaseline, type DayStart, type Pace } from "../core";
+import {
+  computeSnapshot,
+  paceInterval,
+  parseBaseline,
+  startPlan,
+  type Clock,
+  type Pace,
+  type PlanChoice,
+} from "../core";
 import { formatDay } from "./format";
 
 const PACES: { pace: Pace; label: string }[] = [
@@ -9,13 +17,12 @@ const PACES: { pace: Pace; label: string }[] = [
 ];
 
 type Props = {
-  dayStart: DayStart;
-  timeZone: string;
-  now: Date;
-  onStart: (choice: { baseline: number; pace: Pace }) => Promise<void>;
+  /** When the screen was last rendered; the preview's Plan starts on its Day. */
+  clock: Clock;
+  onStart: (choice: PlanChoice) => Promise<void>;
 };
 
-export function Setup({ dayStart, timeZone, now, onStart }: Props) {
+export function Setup({ clock, onStart }: Props) {
   const [baselineText, setBaselineText] = useState("");
   const [pace, setPace] = useState<Pace>("steady");
 
@@ -26,11 +33,9 @@ export function Setup({ dayStart, timeZone, now, onStart }: Props) {
     baseline === null
       ? null
       : computeSnapshot({
-          plans: [{ baseline, pace, startDay: dayOf(now, dayStart, timeZone) }],
+          plans: [startPlan({ baseline, pace }, clock)],
           logTimestamps: [],
-          dayStart,
-          timeZone,
-          now,
+          ...clock,
         });
 
   function start(event: FormEvent) {

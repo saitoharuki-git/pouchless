@@ -1,5 +1,11 @@
 import { TZDate } from "@date-fns/tz";
-import { addDays as addCalendarDays, differenceInCalendarDays, format, parseISO, subDays } from "date-fns";
+import {
+  addDays as addCalendarDays,
+  differenceInCalendarDays,
+  format,
+  parseISO,
+  subDays,
+} from "date-fns";
 
 /** A Day, written as the calendar date it starts on, e.g. "2026-11-12". */
 export type Day = string;

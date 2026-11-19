@@ -1,0 +1,4 @@
+dist
+package-lock.json
+# Prose is wrapped by hand; Prettier would reflow lists and tables.
+*.md
