@@ -8,13 +8,7 @@ import {
   type Pace,
   type PlanChoice,
 } from "../core";
-import { formatDay } from "./format";
-
-const PACES: { pace: Pace; label: string }[] = [
-  { pace: "gentle", label: "Gentle" },
-  { pace: "steady", label: "Steady" },
-  { pace: "fast", label: "Fast" },
-];
+import { formatDay, PACES, paceName } from "./format";
 
 type Props = {
   /** When the screen was last rendered; the preview's Plan starts on its Day. */
@@ -63,14 +57,14 @@ export function Setup({ clock, onStart }: Props) {
         <fieldset className="field">
           <legend>Pace: how often your Daily Limit drops by 1</legend>
           {PACES.map((option) => (
-            <label key={option.pace} className="pace">
+            <label key={option} className="pace">
               <input
                 type="radio"
                 name="pace"
-                checked={pace === option.pace}
-                onChange={() => setPace(option.pace)}
+                checked={pace === option}
+                onChange={() => setPace(option)}
               />
-              <strong>{option.label}</strong> every {paceInterval[option.pace]} Days
+              <strong>{paceName(option)}</strong> every {paceInterval[option]} Days
             </label>
           ))}
         </fieldset>

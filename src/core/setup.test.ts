@@ -21,7 +21,12 @@ describe("Starting a Plan", () => {
       { now: new Date("2026-11-19T12:00:00+09:00"), dayStart: fourAm, timeZone: tokyo },
     );
 
-    expect(plan).toEqual({ baseline: 10, pace: "fast", startDay: "2026-11-19" });
+    expect(plan).toEqual({
+      baseline: 10,
+      initialPace: "fast",
+      startDay: "2026-11-19",
+      adjustments: [],
+    });
   });
 
   it("starts the Plan on the previous Day when setup is finished before the day-start time", () => {

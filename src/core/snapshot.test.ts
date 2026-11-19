@@ -3,7 +3,9 @@ import { computeSnapshot } from "./index";
 
 const tokyo = "Asia/Tokyo";
 const fourAm = { hours: 4, minutes: 0 };
-const plans = [{ baseline: 10, pace: "steady", startDay: "2026-01-01" }] as const;
+const plans = [
+  { baseline: 10, initialPace: "steady", startDay: "2026-01-01", adjustments: [] },
+] as const;
 
 describe("Day boundary", () => {
   it("counts a Pouch logged at 1am toward the previous Day", () => {

@@ -25,14 +25,26 @@ export function parseBaseline(text: string): number | null {
   return baseline >= 1 && baseline <= maxBaseline ? baseline : null;
 }
 
+/** A change the user asks for, before it is given a Day. */
+export type AdjustmentProposal = { kind: "repeatStep" } | { kind: "changePace"; pace: Pace };
+
+/** A change to a running Plan, made on a Day. */
+export type Adjustment = AdjustmentProposal & { day: Day };
+
 /** A schedule that lowers the Daily Limit from the Baseline to zero. */
 export type Plan = {
   /** Pouches per Day before starting: a whole number of at least 1. */
   baseline: number;
-  pace: Pace;
+  /** The Pace the Plan started at; Pace changes are in `adjustments`. */
+  initialPace: Pace;
   /** The Day the Plan starts, at the Baseline. */
   startDay: Day;
+  /** Repeat Steps and Pace changes, in the order they were made. */
+  adjustments: readonly Adjustment[];
 };
+
+/** Every Plan so far, oldest first; the last one is current. */
+export type PlanHistory = readonly [Plan, ...Plan[]];
 
 /** What the user chooses at setup. */
 export type PlanChoice = { baseline: number; pace: Pace };
@@ -49,14 +61,14 @@ export type Clock = {
 export function startPlan(choice: PlanChoice, clock: Clock): Plan {
   return {
     baseline: choice.baseline,
-    pace: choice.pace,
+    initialPace: choice.pace,
     startDay: dayOf(clock.now, clock.dayStart, clock.timeZone),
+    adjustments: [],
   };
 }
 
 export type SnapshotInput = {
-  /** Every Plan so far, oldest first; the last one is current. */
-  plans: readonly [Plan, ...Plan[]];
+  plans: PlanHistory;
   /** When each Log's Pouch was used. */
   logTimestamps: readonly Date[];
   dayStart: DayStart;
@@ -74,6 +86,8 @@ export type Snapshot = {
   usedToday: number;
   /** Pouches left today; negative when over the Daily Limit. */
   left: number;
+  /** The Pace in effect today. */
+  pace: Pace;
   /** The Day of the next Step, or null once the Daily Limit is 0. */
   nextStepDay: Day | null;
   /** The projected Day the Daily Limit reaches 0, or the Day it did. */
@@ -87,23 +101,101 @@ export function computeSnapshot(input: SnapshotInput): Snapshot {
   const usedToday = logTimestamps.filter(
     (timestamp) => dayOf(timestamp, dayStart, timeZone) === today,
   ).length;
-  const interval = paceInterval[plan.pace];
-  const stepsTaken = Math.min(
-    plan.baseline,
-    Math.max(0, Math.floor(daysBetween(plan.startDay, today) / interval)),
-  );
-  const dailyLimit = plan.baseline - stepsTaken;
-  const nextStepDay = dailyLimit > 0 ? addDays(plan.startDay, (stepsTaken + 1) * interval) : null;
-  const quitDate =
-    nextStepDay === null
-      ? addDays(plan.startDay, plan.baseline * interval)
-      : addDays(nextStepDay, (dailyLimit - 1) * interval);
+  const { dailyLimit, pace, nextStepDay, quitDate } = planStateOn(plan, today);
   return {
     today,
     dailyLimit,
     usedToday,
     left: dailyLimit - usedToday,
+    pace,
     nextStepDay,
     quitDate,
   };
+}
+
+/** Where a Plan stands on a Day. */
+type PlanState = {
+  dailyLimit: number;
+  pace: Pace;
+  nextStepDay: Day | null;
+  quitDate: Day;
+};
+
+/**
+ * Walks a Plan from its start Day to `day`, taking each Step and applying each
+ * adjustment made on or before `day`. Steps due on a Day happen as the Day begins,
+ * so an adjustment made that Day comes after them.
+ */
+function planStateOn(plan: Plan, day: Day): PlanState {
+  let dailyLimit = plan.baseline;
+  let pace = plan.initialPace;
+  let nextStep = addDays(plan.startDay, paceInterval[pace]);
+  // The Day the limit reached 0; set once it has.
+  let zeroDay: Day | null = null;
+  const isOnOrBefore = (a: Day, b: Day) => daysBetween(a, b) >= 0;
+
+  let index = 0;
+  for (;;) {
+    const adjustment = plan.adjustments[index];
+    const stepDue =
+      zeroDay === null &&
+      isOnOrBefore(nextStep, day) &&
+      (adjustment === undefined || isOnOrBefore(nextStep, adjustment.day));
+    if (stepDue) {
+      dailyLimit -= 1;
+      if (dailyLimit === 0) zeroDay = nextStep;
+      else nextStep = addDays(nextStep, paceInterval[pace]);
+    } else if (adjustment !== undefined && isOnOrBefore(adjustment.day, day)) {
+      if (adjustment.kind === "changePace") {
+        pace = adjustment.pace;
+        if (zeroDay === null) nextStep = addDays(adjustment.day, paceInterval[pace]);
+      } else if (zeroDay === null) {
+        nextStep = addDays(nextStep, paceInterval[pace]);
+      }
+      index += 1;
+    } else {
+      break;
+    }
+  }
+
+  if (zeroDay !== null) return { dailyLimit, pace, nextStepDay: null, quitDate: zeroDay };
+  return {
+    dailyLimit,
+    pace,
+    nextStepDay: nextStep,
+    quitDate: addDays(nextStep, (dailyLimit - 1) * paceInterval[pace]),
+  };
+}
+
+/**
+ * The Plan history with a Repeat Step or Pace change made to the current Plan
+ * on the Day of `clock.now`. Returns null when the adjustment isn't available
+ * that Day: Repeat Step once the Daily Limit is 0, or a change to the Pace
+ * already in effect.
+ */
+export function adjustCurrentPlan(
+  plans: PlanHistory,
+  proposal: AdjustmentProposal,
+  clock: Clock,
+): PlanHistory | null {
+  const [first, ...later] = plans;
+  const current = later.at(-1) ?? first;
+  const day = dayOf(clock.now, clock.dayStart, clock.timeZone);
+  const { dailyLimit, pace } = planStateOn(current, day);
+  if (proposal.kind === "repeatStep" && dailyLimit === 0) return null;
+  if (proposal.kind === "changePace" && proposal.pace === pace) return null;
+  const adjusted = { ...current, adjustments: [...current.adjustments, { ...proposal, day }] };
+  return later.length === 0 ? [adjusted] : [first, ...later.slice(0, -1), adjusted];
+}
+
+/**
+ * The snapshot that making `proposal` would give, so the new Quit Date can be
+ * shown before confirming. Null when the adjustment isn't available.
+ */
+export function previewAdjustment(
+  input: SnapshotInput,
+  proposal: AdjustmentProposal,
+): Snapshot | null {
+  const plans = adjustCurrentPlan(input.plans, proposal, input);
+  return plans === null ? null : computeSnapshot({ ...input, plans });
 }

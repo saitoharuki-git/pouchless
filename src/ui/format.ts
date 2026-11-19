@@ -1,4 +1,4 @@
-import type { Day } from "../core";
+import { paceInterval, type Day, type Pace } from "../core";
 
 /** A Day for display, e.g. "Thu, Dec 10, 2026". */
 export function formatDay(day: Day): string {
@@ -10,3 +10,22 @@ export function formatDay(day: Day): string {
     year: "numeric",
   });
 }
+
+/** The next Step's Day for display, or why there is none. */
+export const formatNextStep = (nextStepDay: Day | null): string =>
+  nextStepDay === null ? "None: you're at 0" : formatDay(nextStepDay);
+
+const paceNames: Readonly<Record<Pace, string>> = {
+  gentle: "Gentle",
+  steady: "Steady",
+  fast: "Fast",
+};
+
+/** Every Pace, slowest first. */
+export const PACES: readonly Pace[] = ["gentle", "steady", "fast"];
+
+/** A Pace for display, e.g. "Steady, every 7 Days". */
+export const formatPace = (pace: Pace): string =>
+  `${paceNames[pace]}, every ${paceInterval[pace]} Days`;
+
+export const paceName = (pace: Pace): string => paceNames[pace];

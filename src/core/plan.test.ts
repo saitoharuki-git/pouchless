@@ -19,8 +19,9 @@ function snapshotOn(day: string, plan: Plan, logDays: readonly string[] = []) {
 
 const plan = (baseline: number, pace: Pace): Plan => ({
   baseline,
-  pace,
+  initialPace: pace,
   startDay: "2026-11-12",
+  adjustments: [],
 });
 
 describe("Plan start", () => {

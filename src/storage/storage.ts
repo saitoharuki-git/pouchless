@@ -1,12 +1,23 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { Log, Plan } from "../core";
+import type { Adjustment, Log, Pace, Plan } from "../core";
 
 type StoredLog = { id: string; timestamp: number };
+
+/**
+ * A Plan as stored. `pace` is the initial Pace. Plans saved before adjustments
+ * existed (database version 2, ticket 03) have no `adjustments` field.
+ */
+type StoredPlan = {
+  baseline: number;
+  pace: Pace;
+  startDay: string;
+  adjustments?: Adjustment[];
+};
 
 interface PouchlessDB extends DBSchema {
   logs: { key: string; value: StoredLog };
   /** The Plan history, oldest first, keyed by an auto-incrementing number. */
-  plans: { key: number; value: Plan };
+  plans: { key: number; value: StoredPlan };
 }
 
 export type AppStore = {
@@ -15,6 +26,8 @@ export type AppStore = {
   /** Every Plan so far, oldest first. */
   listPlans(): Promise<Plan[]>;
   addPlan(plan: Plan): Promise<void>;
+  /** Replaces the newest Plan, e.g. after a Repeat Step or Pace change. */
+  replaceCurrentPlan(plan: Plan): Promise<void>;
 };
 
 const toLog = (stored: StoredLog): Log => ({
@@ -25,6 +38,20 @@ const toLog = (stored: StoredLog): Log => ({
 const toStoredLog = (log: Log): StoredLog => ({
   id: log.id,
   timestamp: log.timestamp.getTime(),
+});
+
+const toPlan = (stored: StoredPlan): Plan => ({
+  baseline: stored.baseline,
+  initialPace: stored.pace,
+  startDay: stored.startDay,
+  adjustments: stored.adjustments ?? [],
+});
+
+const toStoredPlan = (plan: Plan): StoredPlan => ({
+  baseline: plan.baseline,
+  pace: plan.initialPace,
+  startDay: plan.startDay,
+  adjustments: plan.adjustments.map((adjustment) => ({ ...adjustment })),
 });
 
 export async function openAppStore(): Promise<AppStore> {
@@ -54,10 +81,17 @@ export async function openAppStore(): Promise<AppStore> {
     },
     async listPlans() {
       // Keys ascend in insertion order, so this is oldest first.
-      return db.getAll("plans");
+      return (await db.getAll("plans")).map(toPlan);
     },
     async addPlan(plan) {
-      await db.add("plans", { ...plan });
+      await db.add("plans", toStoredPlan(plan));
+    },
+    async replaceCurrentPlan(plan) {
+      const tx = db.transaction("plans", "readwrite");
+      const newest = await tx.store.openCursor(null, "prev");
+      if (newest === null) throw new Error("There is no Plan to replace.");
+      await newest.update(toStoredPlan(plan));
+      await tx.done;
     },
   };
 }

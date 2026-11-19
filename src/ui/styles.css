@@ -121,3 +121,66 @@ body {
 .start:disabled {
   opacity: 0.5;
 }
+
+.open-plan,
+.back {
+  font-size: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+}
+
+.back {
+  align-self: flex-start;
+}
+
+.plan {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.plan h1,
+.plan h2,
+.plan p {
+  margin: 0;
+}
+
+.plan-action {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.plan-action button {
+  font-size: 1.1rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #2f7d5b;
+  background: none;
+  color: inherit;
+}
+
+.plan-action button:disabled {
+  opacity: 0.5;
+}
+
+.plan-action button.primary {
+  color: white;
+  background: #2f7d5b;
+}
+
+.confirm-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.note {
+  opacity: 0.7;
+}

@@ -14,3 +14,5 @@
 ## Comments
 
 From the ticket 03 retro: Setup's Quit Date preview uses the `now` held in `App` state since the app loaded. The saved Plan always uses the moment Start is tapped. If setup is left open across the day-start time, the preview is one Day off until something re-renders with a fresh `now`. The rollover work for this ticket ("Today rolls over without a reload") should refresh `now` for Setup too.
+
+From ticket 06: the Plan screen's previews and adjustments use the same `now` held in `App` state, which refreshes when switching between Today and the Plan screen. Rollover should refresh it while the Plan screen is open too.

@@ -1,12 +1,14 @@
 import { computeSnapshot, type SnapshotInput } from "../core";
-import { formatDay } from "./format";
+import { formatDay, formatNextStep } from "./format";
 
 export function Today({
   input,
   onLogPouch,
+  onOpenPlan,
 }: {
   input: SnapshotInput;
   onLogPouch: () => Promise<void>;
+  onOpenPlan: () => void;
 }) {
   const snapshot = computeSnapshot(input);
   const over = snapshot.left < 0;
@@ -26,12 +28,13 @@ export function Today({
         <dt>Daily Limit</dt>
         <dd>{snapshot.dailyLimit}</dd>
         <dt>Next Step</dt>
-        <dd>
-          {snapshot.nextStepDay === null ? "None: you're at 0" : formatDay(snapshot.nextStepDay)}
-        </dd>
+        <dd>{formatNextStep(snapshot.nextStepDay)}</dd>
         <dt>Quit Date</dt>
         <dd>{formatDay(snapshot.quitDate)}</dd>
       </dl>
+      <button className="open-plan" onClick={onOpenPlan}>
+        Plan
+      </button>
     </main>
   );
 }
