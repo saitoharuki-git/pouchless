@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   adjustCurrentPlan,
+  nextDayStart,
   startPlan,
   type AdjustmentProposal,
   type DayStart,
@@ -24,8 +25,9 @@ type Screen = "today" | "plan";
 export function App({ store }: { store: AppStore }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [screen, setScreen] = useState<Screen>("today");
-  // App is the only place that reads the clock: once into state here, and in its own
-  // async handlers (e.g. logPouch). Screens get `now` as a prop. oxlint's react(purity)
+  // App is the only place that reads the clock: into state here, in its own async
+  // handlers (e.g. logPouch), and in the foreground and rollover effects below.
+  // Screens get `now` as a prop. oxlint's react(purity)
   // rule rejects `new Date()` in a handler that a screen declares and passes straight
   // to an event prop.
   const [now, setNow] = useState(() => new Date());
@@ -36,6 +38,29 @@ export function App({ store }: { store: AppStore }) {
       setData({ logs, plans }),
     );
   }, [store]);
+
+  // Refresh `now` when the app comes back to the foreground, so no screen shows
+  // a stale Day or count. `pageshow` covers a restore from the back-forward
+  // cache, which may not fire `visibilitychange`.
+  useEffect(() => {
+    function refreshIfVisible() {
+      if (document.visibilityState === "visible") setNow(new Date());
+    }
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("pageshow", refreshIfVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("pageshow", refreshIfVisible);
+    };
+  }, []);
+
+  // Roll every screen over to the new Day at the day-start time, even if the
+  // app is left open. A timer that fires early only reschedules itself.
+  useEffect(() => {
+    const rollover = nextDayStart({ now, dayStart: DAY_START, timeZone });
+    const timer = setTimeout(() => setNow(new Date()), rollover.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [now, timeZone]);
 
   if (data === null) return null;
 

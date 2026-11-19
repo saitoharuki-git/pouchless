@@ -26,6 +26,37 @@ export function dayOf(moment: Date, dayStart: DayStart, timeZone: string): Day {
   return format(date, "yyyy-MM-dd");
 }
 
+/**
+ * The moment the Day after the one `moment` is in begins. Normally that is
+ * the day-start time on the wall clock; when daylight saving skips over the
+ * day-start time, the Day begins as the clocks jump.
+ */
+export function nextDayStartAfter(moment: Date, dayStart: DayStart, timeZone: string): Date {
+  const today = dayOf(moment, dayStart, timeZone);
+  const [year, month, dayOfMonth] = addDays(today, 1).split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  // At or after the start: a skipped wall time resolves to a later one.
+  let after = new TZDate(
+    year,
+    month - 1,
+    dayOfMonth,
+    dayStart.hours,
+    dayStart.minutes,
+    timeZone,
+  ).getTime();
+  // Search back to the first millisecond in the new Day; `before` stays in today.
+  let before = moment.getTime();
+  while (after - before > 1) {
+    const middle = Math.floor((before + after) / 2);
+    if (dayOf(new Date(middle), dayStart, timeZone) === today) before = middle;
+    else after = middle;
+  }
+  return new Date(after);
+}
+
 /** The Day `count` Days after `day` (or before, when negative). */
 export function addDays(day: Day, count: number): Day {
   return format(addCalendarDays(parseISO(day), count), "yyyy-MM-dd");

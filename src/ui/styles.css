@@ -40,6 +40,18 @@ body {
   transform: scale(0.96);
 }
 
+.streak {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.streak-count {
+  font-size: 4rem;
+  font-weight: 800;
+  color: #d4730f;
+}
+
 .left {
   margin: 0;
   font-size: 1.25rem;

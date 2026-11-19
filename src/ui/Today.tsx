@@ -15,6 +15,9 @@ export function Today({
 
   return (
     <main className="today">
+      <p className="streak">
+        <span className="streak-count">{snapshot.streak}</span> Day Streak
+      </p>
       <p className={over ? "left over" : "left"}>
         <span className="count">{snapshot.left}</span> left today
         {over && ` (${-snapshot.left} over the Daily Limit)`}

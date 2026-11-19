@@ -1,4 +1,4 @@
-import { addDays, dayOf, daysBetween, type Day, type DayStart } from "./day";
+import { addDays, dayOf, daysBetween, nextDayStartAfter, type Day, type DayStart } from "./day";
 
 export type { Day, DayStart };
 
@@ -67,6 +67,14 @@ export function startPlan(choice: PlanChoice, clock: Clock): Plan {
   };
 }
 
+/**
+ * The moment the next Day begins after `clock.now`, so a screen left open can
+ * roll over to it.
+ */
+export function nextDayStart(clock: Clock): Date {
+  return nextDayStartAfter(clock.now, clock.dayStart, clock.timeZone);
+}
+
 export type SnapshotInput = {
   plans: PlanHistory;
   /** When each Log's Pouch was used. */
@@ -92,15 +100,23 @@ export type Snapshot = {
   nextStepDay: Day | null;
   /** The projected Day the Daily Limit reaches 0, or the Day it did. */
   quitDate: Day;
+  /**
+   * Consecutive Days at or under their Daily Limit, counting back from today;
+   * 0 while today is over (a Slip).
+   */
+  streak: number;
 };
 
 export function computeSnapshot(input: SnapshotInput): Snapshot {
   const { plans, logTimestamps, dayStart, timeZone, now } = input;
   const plan = plans[plans.length - 1]!;
   const today = dayOf(now, dayStart, timeZone);
-  const usedToday = logTimestamps.filter(
-    (timestamp) => dayOf(timestamp, dayStart, timeZone) === today,
-  ).length;
+  const usedByDay = new Map<Day, number>();
+  for (const timestamp of logTimestamps) {
+    const day = dayOf(timestamp, dayStart, timeZone);
+    usedByDay.set(day, (usedByDay.get(day) ?? 0) + 1);
+  }
+  const usedToday = usedByDay.get(today) ?? 0;
   const { dailyLimit, pace, nextStepDay, quitDate } = planStateOn(plan, today);
   return {
     today,
@@ -110,7 +126,32 @@ export function computeSnapshot(input: SnapshotInput): Snapshot {
     pace,
     nextStepDay,
     quitDate,
+    streak: streakOn(today, plans, usedByDay),
   };
+}
+
+/**
+ * Counts back from `day` over consecutive Days at or under their Daily Limit,
+ * each judged against the Plan in effect on it. A Day before the first Plan's
+ * start Day ends the count.
+ */
+function streakOn(day: Day, plans: PlanHistory, usedByDay: ReadonlyMap<Day, number>): number {
+  let streak = 0;
+  for (let current = day; ; current = addDays(current, -1)) {
+    const plan = planInEffectOn(plans, current);
+    if (plan === undefined) return streak;
+    if ((usedByDay.get(current) ?? 0) > planStateOn(plan, current).dailyLimit) return streak;
+    streak += 1;
+  }
+}
+
+/** The latest Plan started on or before `day`; undefined before the first Plan. */
+function planInEffectOn(plans: PlanHistory, day: Day): Plan | undefined {
+  for (let index = plans.length - 1; index >= 0; index -= 1) {
+    const plan = plans[index]!;
+    if (daysBetween(plan.startDay, day) >= 0) return plan;
+  }
+  return undefined;
 }
 
 /** Where a Plan stands on a Day. */
