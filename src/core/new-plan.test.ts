@@ -71,6 +71,19 @@ describe("After a New Plan", () => {
     expect(today.left).toBe(0);
   });
 
+  it("keeps each earlier Day's old Daily Limit and Slip in History", () => {
+    const logs = [...pouches("2026-11-19", 3), ...pouches("2026-11-21", 1)];
+    const { history } = snapshotAt(noonOn("2026-11-21"), afterNewPlan(old), logs);
+
+    expect(history.slice(0, 4)).toEqual([
+      { day: "2026-11-21", used: 1, dailyLimit: 1, slip: false },
+      { day: "2026-11-20", used: 0, dailyLimit: 2, slip: false },
+      { day: "2026-11-19", used: 3, dailyLimit: 2, slip: true },
+      { day: "2026-11-18", used: 0, dailyLimit: 3, slip: false },
+    ]);
+    expect(history.at(-1)).toEqual({ day: "2026-11-12", used: 0, dailyLimit: 3, slip: false });
+  });
+
   it("judges the Days before it against the old Plan, including its Repeat Steps", () => {
     // 3 used on 2026-11-19 and 2026-11-20: at the old limit of 3 (held by the
     // Repeat Step), though over the New Plan's Baseline of 1.
