@@ -305,3 +305,24 @@ body {
   flex-direction: column;
   gap: 0.75rem;
 }
+
+.file-button {
+  font-size: 1.1rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #2f7d5b;
+  text-align: center;
+}
+
+.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.import-errors ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  color: #c0392b;
+}
