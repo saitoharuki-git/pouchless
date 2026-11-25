@@ -23,6 +23,7 @@ interface PouchlessDB extends DBSchema {
 export type AppStore = {
   listLogs(): Promise<Log[]>;
   addLog(log: Log): Promise<void>;
+  deleteLog(id: string): Promise<void>;
   /** Every Plan so far, oldest first. */
   listPlans(): Promise<Plan[]>;
   addPlan(plan: Plan): Promise<void>;
@@ -78,6 +79,9 @@ export async function openAppStore(): Promise<AppStore> {
     },
     async addLog(log) {
       await db.add("logs", toStoredLog(log));
+    },
+    async deleteLog(id) {
+      await db.delete("logs", id);
     },
     async listPlans() {
       // Keys ascend in insertion order, so this is oldest first.
