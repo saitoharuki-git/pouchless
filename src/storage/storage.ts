@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { Adjustment, Log, Pace, Plan } from "../core";
+import type { Adjustment, DayStart, Log, Pace, Plan } from "../core";
 
 type StoredLog = { id: string; timestamp: number };
 
@@ -18,6 +18,8 @@ interface PouchlessDB extends DBSchema {
   logs: { key: string; value: StoredLog };
   /** The Plan history, oldest first, keyed by an auto-incrementing number. */
   plans: { key: number; value: StoredPlan };
+  /** Device settings, one record per setting name (database version 3, ticket 08). */
+  settings: { key: "dayStart"; value: DayStart };
 }
 
 export type AppStore = {
@@ -28,6 +30,9 @@ export type AppStore = {
   addPlan(plan: Plan): Promise<void>;
   /** Replaces the newest Plan, e.g. after a Repeat Step or Pace change. */
   replaceCurrentPlan(plan: Plan): Promise<void>;
+  /** The saved day-start time; undefined when the user hasn't chosen one. */
+  getDayStart(): Promise<DayStart | undefined>;
+  setDayStart(dayStart: DayStart): Promise<void>;
 };
 
 const toLog = (stored: StoredLog): Log => ({
@@ -58,10 +63,11 @@ export async function openAppStore(): Promise<AppStore> {
   // Ask the browser not to evict our data under storage pressure.
   void navigator.storage?.persist?.();
 
-  const db: IDBPDatabase<PouchlessDB> = await openDB<PouchlessDB>("pouchless", 2, {
+  const db: IDBPDatabase<PouchlessDB> = await openDB<PouchlessDB>("pouchless", 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) db.createObjectStore("logs", { keyPath: "id" });
       if (oldVersion < 2) db.createObjectStore("plans", { autoIncrement: true });
+      if (oldVersion < 3) db.createObjectStore("settings");
     },
     blocking() {
       // Another page (e.g. a newer version of the app) needs to upgrade or delete
@@ -92,6 +98,13 @@ export async function openAppStore(): Promise<AppStore> {
       if (newest === null) throw new Error("There is no Plan to replace.");
       await newest.update(toStoredPlan(plan));
       await tx.done;
+    },
+    async getDayStart() {
+      const stored = await db.get("settings", "dayStart");
+      return stored && { hours: stored.hours, minutes: stored.minutes };
+    },
+    async setDayStart(dayStart) {
+      await db.put("settings", { hours: dayStart.hours, minutes: dayStart.minutes }, "dayStart");
     },
   };
 }

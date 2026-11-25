@@ -5,10 +5,12 @@ export function Today({
   input,
   onLogPouch,
   onOpenPlan,
+  onOpenSettings,
 }: {
   input: SnapshotInput;
   onLogPouch: () => Promise<void>;
   onOpenPlan: () => void;
+  onOpenSettings: () => void;
 }) {
   const snapshot = computeSnapshot(input);
   const over = snapshot.left < 0;
@@ -35,9 +37,14 @@ export function Today({
         <dt>Quit Date</dt>
         <dd>{formatDay(snapshot.quitDate)}</dd>
       </dl>
-      <button className="open-plan" onClick={onOpenPlan}>
-        Plan
-      </button>
+      <nav className="screen-links">
+        <button className="open-plan" onClick={onOpenPlan}>
+          Plan
+        </button>
+        <button className="open-plan" onClick={onOpenSettings}>
+          Settings
+        </button>
+      </nav>
     </main>
   );
 }

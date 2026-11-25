@@ -196,3 +196,22 @@ body {
 .note {
   opacity: 0.7;
 }
+
+.settings {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.settings h1,
+.settings p {
+  margin: 0;
+}
+
+.screen-links {
+  display: flex;
+  gap: 0.75rem;
+}

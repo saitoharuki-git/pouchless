@@ -14,7 +14,7 @@ Any open app tab closes its connection and reloads.
 
 ## Seed a Plan and past Logs
 
-Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the records as `src/storage/storage.ts` stores them. If that file's `openDB` version or record types have changed since, update this snippet to match. Days are in the browser's time zone, and each Log is at noon, well clear of the day-start time.
+Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the records as `src/storage/storage.ts` stores them. If that file's `openDB` version or record types have changed since, update this snippet to match. Days are in the browser's time zone, and each Log is at noon, well clear of the day-start time. No day-start time is saved, so it is the 4am default; to test the setting, add a Log near the day-start time and change it on the Settings screen.
 
 ```js
 (async () => {
@@ -27,10 +27,11 @@ Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the 
     request.onerror = fail;
   });
   const db = await new Promise((done, fail) => {
-    const request = indexedDB.open("pouchless", 2);
+    const request = indexedDB.open("pouchless", 3);
     request.onupgradeneeded = () => {
       request.result.createObjectStore("logs", { keyPath: "id" });
       request.result.createObjectStore("plans", { autoIncrement: true });
+      request.result.createObjectStore("settings");
     };
     request.onsuccess = () => done(request.result);
     request.onerror = fail;

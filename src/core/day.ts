@@ -1,11 +1,5 @@
-import { TZDate } from "@date-fns/tz";
-import {
-  addDays as addCalendarDays,
-  differenceInCalendarDays,
-  format,
-  parseISO,
-  subDays,
-} from "date-fns";
+import { TZDate, tzOffset } from "@date-fns/tz";
+import { addDays as addCalendarDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 
 /** A Day, written as the calendar date it starts on, e.g. "2026-11-12". */
 export type Day = string;
@@ -13,48 +7,58 @@ export type Day = string;
 /** The wall-clock time in the user's time zone when a new Day begins. */
 export type DayStart = { hours: number; minutes: number };
 
+const minute = 60_000;
+const twentyFourHours = 24 * 60 * minute;
+
 /**
- * The Day a moment belongs to: the calendar date of (moment minus the
- * day-start time) in the given time zone. Uses wall-clock calendar
- * arithmetic, not 24-hour durations, so daylight-saving changes are handled.
+ * The Day a moment belongs to. A Day starts at the first moment the wall clock
+ * in the given time zone reaches the day-start time on its calendar date, so a
+ * moment before that belongs to the previous Day.
  */
 export function dayOf(moment: Date, dayStart: DayStart, timeZone: string): Day {
-  const local = new TZDate(moment.getTime(), timeZone);
-  const minutesSinceMidnight = local.getHours() * 60 + local.getMinutes();
-  const dayStartMinutes = dayStart.hours * 60 + dayStart.minutes;
-  const date = minutesSinceMidnight < dayStartMinutes ? subDays(local, 1) : local;
-  return format(date, "yyyy-MM-dd");
+  const calendarDate = format(new TZDate(moment.getTime(), timeZone), "yyyy-MM-dd");
+  return moment.getTime() >= startOfDay(calendarDate, dayStart, timeZone)
+    ? calendarDate
+    : addDays(calendarDate, -1);
+}
+
+/** The moment the Day after the one `moment` is in begins. */
+export function nextDayStartAfter(moment: Date, dayStart: DayStart, timeZone: string): Date {
+  const tomorrow = addDays(dayOf(moment, dayStart, timeZone), 1);
+  return new Date(startOfDay(tomorrow, dayStart, timeZone));
 }
 
 /**
- * The moment the Day after the one `moment` is in begins. Normally that is
- * the day-start time on the wall clock; when daylight saving skips over the
- * day-start time, the Day begins as the clocks jump.
+ * The first moment of a Day, in milliseconds: when the wall clock first reads
+ * the day-start time on the Day's calendar date. When the clocks go back over
+ * the day-start time, that is its first reading; when they skip it, the Day
+ * begins as they jump.
  */
-export function nextDayStartAfter(moment: Date, dayStart: DayStart, timeZone: string): Date {
-  const today = dayOf(moment, dayStart, timeZone);
-  const [year, month, dayOfMonth] = addDays(today, 1).split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  // At or after the start: a skipped wall time resolves to a later one.
-  let after = new TZDate(
-    year,
-    month - 1,
-    dayOfMonth,
-    dayStart.hours,
-    dayStart.minutes,
-    timeZone,
-  ).getTime();
-  // Search back to the first millisecond in the new Day; `before` stays in today.
-  let before = moment.getTime();
+function startOfDay(day: Day, dayStart: DayStart, timeZone: string): number {
+  const [year, month, dayOfMonth] = day.split("-").map(Number) as [number, number, number];
+  // The day-start time on the Day's calendar date, as if the time zone were UTC.
+  const wallClock = Date.UTC(year, month - 1, dayOfMonth, dayStart.hours, dayStart.minutes);
+  const offsetAt = (time: number) => tzOffset(timeZone, new Date(time));
+  // The offsets a full Day either side differ only when the clocks change nearby.
+  const offsetBefore = offsetAt(wallClock - twentyFourHours);
+  const offsetAfter = offsetAt(wallClock + twentyFourHours);
+  // A moment reads as the day-start time if the offset it was worked out with holds there.
+  const readings = [offsetBefore, offsetAfter]
+    .map((offset) => ({ offset, time: wallClock - offset * minute }))
+    .filter(({ offset, time }) => offsetAt(time) === offset)
+    .map(({ time }) => time);
+  if (readings.length > 0) return Math.min(...readings);
+
+  // The clocks skipped the day-start time. Search for the first moment in the
+  // new offset; `before` stays in the old one.
+  let before = wallClock - offsetAfter * minute;
+  let after = wallClock - offsetBefore * minute;
   while (after - before > 1) {
     const middle = Math.floor((before + after) / 2);
-    if (dayOf(new Date(middle), dayStart, timeZone) === today) before = middle;
+    if (offsetAt(middle) === offsetBefore) before = middle;
     else after = middle;
   }
-  return new Date(after);
+  return after;
 }
 
 /** The Day `count` Days after `day` (or before, when negative). */

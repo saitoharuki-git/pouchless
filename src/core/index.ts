@@ -57,6 +57,26 @@ export type Clock = {
   timeZone: string;
 };
 
+/** The day-start time when the user hasn't chosen one. */
+const defaultDayStart: DayStart = { hours: 4, minutes: 0 };
+
+/** The day-start time in effect: the saved one, or 4am when none is saved. */
+export function dayStartSetting(saved: DayStart | undefined): DayStart {
+  return saved ?? defaultDayStart;
+}
+
+/**
+ * Reads a day-start time written as "H:MM" or "HH:MM" on a 24-hour clock, as a
+ * time input gives it. Returns null when the text isn't one.
+ */
+export function parseDayStart(text: string): DayStart | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (match === null) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours < 24 && minutes < 60 ? { hours, minutes } : null;
+}
+
 /** A Plan that starts on the Day of `clock.now`, at the chosen Baseline and Pace. */
 export function startPlan(choice: PlanChoice, clock: Clock): Plan {
   return {
