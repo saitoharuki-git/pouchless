@@ -68,6 +68,15 @@ export function startPlan(choice: PlanChoice, clock: Clock): Plan {
 }
 
 /**
+ * The Plan history with a New Plan appended, starting on the Day of `clock.now`
+ * at the chosen Baseline and Pace. Earlier Plans are kept, so earlier Days are
+ * still judged against the Plan in effect on them.
+ */
+export function startNewPlan(plans: PlanHistory, choice: PlanChoice, clock: Clock): PlanHistory {
+  return [...plans, startPlan(choice, clock)];
+}
+
+/**
  * The moment the next Day begins after `clock.now`, so a screen left open can
  * roll over to it.
  */
@@ -223,6 +232,14 @@ export function adjustCurrentPlan(
   if (proposal.kind === "changePace" && proposal.pace === pace) return null;
   const adjusted = { ...current, adjustments: [...current.adjustments, { ...proposal, day }] };
   return later.length === 0 ? [adjusted] : [first, ...later.slice(0, -1), adjusted];
+}
+
+/**
+ * The snapshot that starting a New Plan from `choice` would give, so its Quit
+ * Date can be shown before confirming.
+ */
+export function previewNewPlan(input: SnapshotInput, choice: PlanChoice): Snapshot {
+  return computeSnapshot({ ...input, plans: startNewPlan(input.plans, choice, input) });
 }
 
 /**

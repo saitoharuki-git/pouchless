@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   adjustCurrentPlan,
   nextDayStart,
+  startNewPlan,
   startPlan,
   type AdjustmentProposal,
   type DayStart,
@@ -100,13 +101,27 @@ export function App({ store }: { store: AppStore }) {
     setData((current) => current && { ...current, plans: [...plans] });
   }
 
+  async function newPlan(choice: PlanChoice) {
+    // Start it at the same `now` the Plan screen previewed, like `adjust`.
+    const plans = startNewPlan(input.plans, choice, input);
+    await store.addPlan(plans[plans.length - 1]!);
+    setData((current) => current && { ...current, plans: [...plans] });
+  }
+
   function openScreen(next: Screen) {
     setNow(new Date());
     setScreen(next);
   }
 
   if (screen === "plan") {
-    return <PlanScreen input={input} onAdjust={adjust} onBack={() => openScreen("today")} />;
+    return (
+      <PlanScreen
+        input={input}
+        onAdjust={adjust}
+        onStartNewPlan={newPlan}
+        onBack={() => openScreen("today")}
+      />
+    );
   }
   return <Today input={input} onLogPouch={logPouch} onOpenPlan={() => openScreen("plan")} />;
 }
