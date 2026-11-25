@@ -1,6 +1,15 @@
-import { addDays, dayOf, daysBetween, nextDayStartAfter, type Day, type DayStart } from "./day";
+import {
+  addDays,
+  dayOf,
+  daysBetween,
+  momentOn,
+  nextDayStartAfter,
+  type Day,
+  type DayStart,
+  type TimeOfDay,
+} from "./day";
 
-export type { Day, DayStart };
+export type { Day, DayStart, TimeOfDay };
 
 /** The record that one Pouch was used at a particular moment. */
 export type Log = { id: string; timestamp: Date };
@@ -57,6 +66,32 @@ export type Clock = {
   timeZone: string;
 };
 
+/** How moments are turned into Days, without a particular moment. */
+export type DayRule = Omit<Clock, "now">;
+
+/** The Logs that belong to `day`, earliest first. */
+export function logsOnDay(logs: readonly Log[], day: Day, rule: DayRule): Log[] {
+  return logs
+    .filter((log) => dayOf(log.timestamp, rule.dayStart, rule.timeZone) === day)
+    .toSorted((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+}
+
+/**
+ * When a forgotten Pouch, used at `time` on `day`, is logged: a time before
+ * the day-start time is after midnight, still in `day`. Returns null when that
+ * moment is after `clock.now` (a Log is never in the future) or `time` isn't a
+ * wall-clock time.
+ */
+export function backdatedLogTime(day: Day, time: TimeOfDay, clock: Clock): Date | null {
+  const isWhole = (value: number, below: number) =>
+    Number.isInteger(value) && value >= 0 && value < below;
+  if (!isWhole(time.hours, 24) || !isWhole(time.minutes, 60)) return null;
+  const moment = momentOn(day, time, clock.dayStart, clock.timeZone);
+  if (moment.getTime() > clock.now.getTime()) return null;
+  // A daylight-saving jump over the day-start time can move it to another Day.
+  return dayOf(moment, clock.dayStart, clock.timeZone) === day ? moment : null;
+}
+
 /** A Plan that starts on the Day of `clock.now`, at the chosen Baseline and Pace. */
 export function startPlan(choice: PlanChoice, clock: Clock): Plan {
   return {
@@ -105,6 +140,20 @@ export type Snapshot = {
    * 0 while today is over (a Slip).
    */
   streak: number;
+  /**
+   * Every Day from the first Plan's start Day to today, newest first, each
+   * judged against the Plan in effect on it. Empty before the first Plan starts.
+   */
+  history: DayRecord[];
+};
+
+/** How a Day went: Pouches used against that Day's Daily Limit. */
+export type DayRecord = {
+  day: Day;
+  used: number;
+  dailyLimit: number;
+  /** Whether more Pouches were used than the Daily Limit. */
+  slip: boolean;
 };
 
 export function computeSnapshot(input: SnapshotInput): Snapshot {
@@ -127,7 +176,20 @@ export function computeSnapshot(input: SnapshotInput): Snapshot {
     nextStepDay,
     quitDate,
     streak: streakOn(today, plans, usedByDay),
+    history: historyTo(today, plans, usedByDay),
   };
+}
+
+/** Each Day from the first Plan's start Day to `day`, newest first. */
+function historyTo(day: Day, plans: PlanHistory, usedByDay: ReadonlyMap<Day, number>): DayRecord[] {
+  const history: DayRecord[] = [];
+  for (let current = day; ; current = addDays(current, -1)) {
+    const plan = planInEffectOn(plans, current);
+    if (plan === undefined) return history;
+    const used = usedByDay.get(current) ?? 0;
+    const { dailyLimit } = planStateOn(plan, current);
+    history.push({ day: current, used, dailyLimit, slip: used > dailyLimit });
+  }
 }
 
 /**
