@@ -153,10 +153,6 @@ export function App({ store }: { store: AppStore }) {
     return { fileName: `pouchless-backup-${today}.json`, text };
   }
 
-  function readBackup(text: string) {
-    return parseBackup(text, new Date());
-  }
-
   async function importBackup(imported: AppData) {
     await store.replaceAll(imported);
     setData({
@@ -209,7 +205,7 @@ export function App({ store }: { store: AppStore }) {
         dayStart={dayStart}
         onChangeDayStart={changeDayStart}
         onExport={exportFile}
-        onReadBackup={readBackup}
+        onReadBackup={(text) => parseBackup(text, new Date(), timeZone)}
         onImport={importBackup}
         onBack={() => openScreen("today")}
       />

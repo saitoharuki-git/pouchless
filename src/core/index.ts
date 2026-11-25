@@ -6,12 +6,14 @@ import {
   momentOn,
   nextDayStartAfter,
   type Day,
+  type DayRule,
   type DayStart,
   type TimeOfDay,
 } from "./day";
 import { type Pace, paceInterval } from "./plan-fields";
 
-export type { Day, DayStart, TimeOfDay, Pace };
+export type { Day, DayRule, DayStart, TimeOfDay, Pace };
+export { parseTimeOfDay } from "./day";
 export { paceInterval, parseBaseline } from "./plan-fields";
 
 /** The record that one Pouch was used at a particular moment. */
@@ -42,12 +44,7 @@ export type PlanHistory = readonly [Plan, ...Plan[]];
 export type PlanChoice = { baseline: number; pace: Pace };
 
 /** The moment to judge, and how to turn it into a Day. */
-export type Clock = {
-  now: Date;
-  dayStart: DayStart;
-  /** IANA time zone, e.g. "Asia/Tokyo". */
-  timeZone: string;
-};
+export type Clock = DayRule & { now: Date };
 
 /** The day-start time when the user hasn't chosen one. */
 const defaultDayStart: DayStart = { hours: 4, minutes: 0 };
@@ -57,24 +54,10 @@ export function dayStartSetting(saved: DayStart | undefined): DayStart {
   return saved ?? defaultDayStart;
 }
 
-/**
- * Reads a day-start time written as "H:MM" or "HH:MM" on a 24-hour clock, as a
- * time input gives it. Returns null when the text isn't one.
- */
-export function parseDayStart(text: string): DayStart | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
-  if (match === null) return null;
-  const dayStart = { hours: Number(match[1]), minutes: Number(match[2]) };
-  return isTimeOfDay(dayStart) ? dayStart : null;
-}
-
-/** How moments are turned into Days, without a particular moment. */
-export type DayRule = Omit<Clock, "now">;
-
 /** The Logs that belong to `day`, earliest first. */
 export function logsOnDay(logs: readonly Log[], day: Day, rule: DayRule): Log[] {
   return logs
-    .filter((log) => dayOf(log.timestamp, rule.dayStart, rule.timeZone) === day)
+    .filter((log) => dayOf(log.timestamp, rule) === day)
     .toSorted((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 }
 
@@ -86,10 +69,10 @@ export function logsOnDay(logs: readonly Log[], day: Day, rule: DayRule): Log[] 
  */
 export function backdatedLogTime(day: Day, time: TimeOfDay, clock: Clock): Date | null {
   if (!isTimeOfDay(time)) return null;
-  const moment = momentOn(day, time, clock.dayStart, clock.timeZone);
+  const moment = momentOn(day, time, clock);
   if (moment.getTime() > clock.now.getTime()) return null;
   // A daylight-saving jump over the day-start time can move it to another Day.
-  return dayOf(moment, clock.dayStart, clock.timeZone) === day ? moment : null;
+  return dayOf(moment, clock) === day ? moment : null;
 }
 
 /** A Plan that starts on the Day of `clock.now`, at the chosen Baseline and Pace. */
@@ -97,7 +80,7 @@ export function startPlan(choice: PlanChoice, clock: Clock): Plan {
   return {
     baseline: choice.baseline,
     initialPace: choice.pace,
-    startDay: dayOf(clock.now, clock.dayStart, clock.timeZone),
+    startDay: dayOf(clock.now, clock),
     adjustments: [],
   };
 }
@@ -116,17 +99,13 @@ export function startNewPlan(plans: PlanHistory, choice: PlanChoice, clock: Cloc
  * roll over to it.
  */
 export function nextDayStart(clock: Clock): Date {
-  return nextDayStartAfter(clock.now, clock.dayStart, clock.timeZone);
+  return nextDayStartAfter(clock.now, clock);
 }
 
-export type SnapshotInput = {
+export type SnapshotInput = Clock & {
   plans: PlanHistory;
   /** When each Log's Pouch was used. */
   logTimestamps: readonly Date[];
-  dayStart: DayStart;
-  /** IANA time zone, e.g. "Asia/Tokyo". */
-  timeZone: string;
-  now: Date;
 };
 
 export type Snapshot = {
@@ -163,15 +142,17 @@ export type DayRecord = {
   dailyLimit: number;
   /** Whether more Pouches were used than the Daily Limit. */
   slip: boolean;
+  /** How many Pouches over the Daily Limit; 0 unless the Day is a Slip. */
+  over: number;
 };
 
 export function computeSnapshot(input: SnapshotInput): Snapshot {
-  const { plans, logTimestamps, dayStart, timeZone, now } = input;
+  const { plans, logTimestamps, now } = input;
   const plan = plans[plans.length - 1]!;
-  const today = dayOf(now, dayStart, timeZone);
+  const today = dayOf(now, input);
   const usedByDay = new Map<Day, number>();
   for (const timestamp of logTimestamps) {
-    const day = dayOf(timestamp, dayStart, timeZone);
+    const day = dayOf(timestamp, input);
     usedByDay.set(day, (usedByDay.get(day) ?? 0) + 1);
   }
   const usedToday = usedByDay.get(today) ?? 0;
@@ -197,7 +178,8 @@ function historyTo(day: Day, plans: PlanHistory, usedByDay: ReadonlyMap<Day, num
     if (plan === undefined) return history;
     const used = usedByDay.get(current) ?? 0;
     const { dailyLimit } = planStateOn(plan, current);
-    history.push({ day: current, used, dailyLimit, slip: used > dailyLimit });
+    const over = Math.max(0, used - dailyLimit);
+    history.push({ day: current, used, dailyLimit, slip: over > 0, over });
   }
 }
 
@@ -288,7 +270,7 @@ export function adjustCurrentPlan(
 ): PlanHistory | null {
   const [first, ...later] = plans;
   const current = later.at(-1) ?? first;
-  const day = dayOf(clock.now, clock.dayStart, clock.timeZone);
+  const day = dayOf(clock.now, clock);
   const { dailyLimit, pace } = planStateOn(current, day);
   if (proposal.kind === "repeatStep" && dailyLimit === 0) return null;
   if (proposal.kind === "changePace" && proposal.pace === pace) return null;

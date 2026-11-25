@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exportBackup, parseBackup, type AppData } from "./index";
 
 const now = new Date("2026-11-25T12:00:00+09:00");
+const tokyo = "Asia/Tokyo";
 
 // Baseline 10 at Steady from 2026-11-01, with a Repeat Step and a Pace change,
 // then a New Plan at Baseline 4, Fast, from 2026-11-20.
@@ -30,19 +31,19 @@ const data: AppData = {
 const exported = () => JSON.parse(exportBackup(data)) as Record<string, unknown>;
 
 const errorsFor = (file: unknown) => {
-  const result = parseBackup(JSON.stringify(file), now);
+  const result = parseBackup(JSON.stringify(file), now, tokyo);
   return result.ok ? [] : result.errors;
 };
 
 describe("Exporting and importing a backup", () => {
   it("round-trips Logs, the Plan history and settings unchanged", () => {
-    expect(parseBackup(exportBackup(data), now)).toEqual({ ok: true, data });
+    expect(parseBackup(exportBackup(data), now, tokyo)).toEqual({ ok: true, data });
   });
 });
 
 describe("Rejecting a backup", () => {
   it("rejects text that isn't JSON", () => {
-    expect(parseBackup('{"format": "pouchless-backup", ', now)).toEqual({
+    expect(parseBackup('{"format": "pouchless-backup", ', now, tokyo)).toEqual({
       ok: false,
       errors: ["The file isn't valid JSON, so it may be damaged or not a backup."],
     });
@@ -93,7 +94,7 @@ describe("Rejecting a backup", () => {
 
     expect(errors).toEqual([
       "Log 1 has no valid timestamp.",
-      "Plan 1, adjustment 2 is neither a Repeat Step nor a Pace change.",
+      "Plan 1, Adjustment 2 is neither a Repeat Step nor a Pace change.",
       "Plan 2 has no valid Baseline (a whole number from 1 to 999).",
     ]);
   });
@@ -120,5 +121,57 @@ describe("Rejecting a backup", () => {
     expect(errorsFor({ ...file, logs: [...logs, { ...logs[0], id: "b" }] })).toEqual([
       "Log 4 has the same id as Log 2.",
     ]);
+  });
+
+  /** The export with Plan history `plans`, written as plain objects. */
+  const withPlans = (plans: readonly Record<string, unknown>[]) => ({ ...exported(), plans });
+  const plan = (startDay: string, adjustments: readonly Record<string, unknown>[] = []) => ({
+    baseline: 5,
+    initialPace: "steady",
+    startDay,
+    adjustments,
+  });
+
+  it("rejects Plans whose start Days are out of order, and accepts two on the same Day", () => {
+    expect(errorsFor(withPlans([plan("2026-11-10"), plan("2026-11-09")]))).toEqual([
+      "Plan 2 starts before Plan 1.",
+    ]);
+    expect(errorsFor(withPlans([plan("2026-11-10"), plan("2026-11-10")]))).toEqual([]);
+  });
+
+  it("rejects a Plan that starts after today, and accepts one that starts today", () => {
+    // Settings put the day-start time at 5:30am, so at noon in Tokyo today is 2026-11-25.
+    expect(errorsFor(withPlans([plan("2026-11-26")]))).toEqual(["Plan 1 starts in the future."]);
+    expect(errorsFor(withPlans([plan("2026-11-25")]))).toEqual([]);
+  });
+
+  it("judges which Day is today by the backup's own day-start time", () => {
+    // 3am in Tokyo on 2026-11-25 is still 2026-11-24 with a 5:30am day-start time.
+    const earlyNow = new Date("2026-11-25T03:00:00+09:00");
+    const file = { ...withPlans([plan("2026-11-25")]), logs: [] };
+    const result = parseBackup(JSON.stringify(file), earlyNow, tokyo);
+    expect(result.ok ? [] : result.errors).toEqual(["Plan 1 starts in the future."]);
+  });
+
+  it("rejects an Adjustment made before its Plan's start Day", () => {
+    const early = plan("2026-11-10", [{ kind: "repeatStep", day: "2026-11-09" }]);
+    expect(errorsFor(withPlans([early]))).toEqual([
+      "Plan 1, Adjustment 1 is before the Plan's start Day.",
+    ]);
+  });
+
+  it("rejects Adjustments out of order, and accepts two on the same Day", () => {
+    const outOfOrder = plan("2026-11-10", [
+      { kind: "repeatStep", day: "2026-11-12" },
+      { kind: "changePace", pace: "fast", day: "2026-11-11" },
+    ]);
+    const sameDay = plan("2026-11-10", [
+      { kind: "repeatStep", day: "2026-11-12" },
+      { kind: "repeatStep", day: "2026-11-12" },
+    ]);
+    expect(errorsFor(withPlans([outOfOrder]))).toEqual([
+      "Plan 1, Adjustment 2 is before Adjustment 1.",
+    ]);
+    expect(errorsFor(withPlans([sameDay]))).toEqual([]);
   });
 });

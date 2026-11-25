@@ -143,8 +143,8 @@ function Actions({
       <section className="plan-action">
         <h2>New Plan</h2>
         <p>
-          Slipped back? Start again from today with a new Baseline and Pace. Your Logs and history
-          are kept.
+          Start a fresh Plan today from a new Baseline and Pace, replacing this one. Your Logs and
+          history are kept.
         </p>
         <button onClick={() => onChoose({ kind: "newPlanForm" })}>Start a New Plan</button>
       </section>

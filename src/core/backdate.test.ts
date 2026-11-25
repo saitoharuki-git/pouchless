@@ -61,6 +61,27 @@ describe("backdatedLogTime", () => {
       new Date("2026-11-01T03:30:00-05:00"),
     );
   });
+
+  // New York's clocks go back from 2am to 1am on 2026-11-01, so the wall clock
+  // reads 1:30 twice: first at 1:30 EDT (-04:00), then at 1:30 EST (-05:00).
+  it("takes the first time the wall clock reads a time the clocks going back repeat", () => {
+    const newYork = clockAt("2026-11-03T12:00:00-05:00", "America/New_York");
+    expect(backdatedLogTime("2026-10-31", { hours: 1, minutes: 30 }, newYork)).toEqual(
+      new Date("2026-11-01T01:30:00-04:00"),
+    );
+  });
+
+  it("keeps a repeated time in the Day when the next Day starts between its two readings", () => {
+    // With a 1:45am day-start time, 2026-11-01 begins at the first 1:45 (EDT),
+    // so only the first 1:30 still belongs to 2026-10-31.
+    const newYork = {
+      ...clockAt("2026-11-03T12:00:00-05:00", "America/New_York"),
+      dayStart: { hours: 1, minutes: 45 },
+    };
+    expect(backdatedLogTime("2026-10-31", { hours: 1, minutes: 30 }, newYork)).toEqual(
+      new Date("2026-11-01T01:30:00-04:00"),
+    );
+  });
 });
 
 describe("Fixing Logs on a past Day", () => {
@@ -89,6 +110,7 @@ describe("Fixing Logs on a past Day", () => {
       used: 4,
       dailyLimit: 3,
       slip: true,
+      over: 1,
     });
     expect(after.streak).toBe(2);
   });

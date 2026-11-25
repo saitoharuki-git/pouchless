@@ -23,3 +23,5 @@ Checked only by reading the code:
 - That a failed write in `replaceAll` rolls the whole import back (it is one IndexedDB transaction over all three stores).
 
 Open question: on a fresh install the app shows Setup, which has no import, so restoring on a new phone means setting up a throwaway Plan first and then importing over it from Settings. An "Import a backup" link on Setup would remove that step.
+
+Code review fixes (branch `review-fixes`): `parseBackup(text, now, timeZone)` now also rejects Plans whose start Days are out of order (two on the same Day are allowed), a Plan starting after today (judged with the backup's own day-start time), an Adjustment before its Plan's start Day, and Adjustments out of order (same Day allowed), each with a core test. "Adjustment" is added to `GLOSSARY.md` and capitalised in error messages. `navigator.storage.persist()` is now only called by `openAppStore`, and App.tsx's `readBackup` wrapper is inlined. Checked by hand (incognito, port 5186): a file with Plan 2 starting before Plan 1 was rejected with "Plan 2 starts before Plan 1." and storage unchanged; a valid file imported after confirming and survived a reload.

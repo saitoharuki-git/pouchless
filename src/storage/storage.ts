@@ -63,7 +63,8 @@ const toStoredPlan = (plan: Plan): StoredPlan => ({
 });
 
 export async function openAppStore(): Promise<AppStore> {
-  // Ask the browser not to evict our data under storage pressure.
+  // Ask the browser not to evict the Logs under storage pressure (ADR-0002).
+  // iOS may decline; exporting a backup from Settings is the backstop.
   void navigator.storage?.persist?.();
 
   const db: IDBPDatabase<PouchlessDB> = await openDB<PouchlessDB>("pouchless", 3, {

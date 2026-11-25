@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeSnapshot, dayStartSetting, parseDayStart } from "./index";
+import { computeSnapshot, dayStartSetting, parseTimeOfDay } from "./index";
 
 const tokyo = "Asia/Tokyo";
 const fourAm = { hours: 4, minutes: 0 };
@@ -17,18 +17,18 @@ describe("The day-start time setting", () => {
   });
 });
 
-describe("Reading a day-start time", () => {
+describe("Reading a wall-clock time from a time input", () => {
   it.each([
     ["04:00", { hours: 4, minutes: 0 }],
     ["00:00", { hours: 0, minutes: 0 }],
     ["23:59", { hours: 23, minutes: 59 }],
     ["2:30", { hours: 2, minutes: 30 }],
-  ])("accepts %j", (text, dayStart) => {
-    expect(parseDayStart(text)).toEqual(dayStart);
+  ])("accepts %j", (text, time) => {
+    expect(parseTimeOfDay(text)).toEqual(time);
   });
 
   it.each(["", "4", "24:00", "12:60", "4am", "04:00:00", "-1:00"])("rejects %j", (text) => {
-    expect(parseDayStart(text)).toBeNull();
+    expect(parseTimeOfDay(text)).toBeNull();
   });
 });
 
