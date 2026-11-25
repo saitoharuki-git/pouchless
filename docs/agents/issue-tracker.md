@@ -12,7 +12,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 
 ## Closing a ticket
 
-When a ticket's work is committed, close it in the same commit:
+When a ticket's work is committed, close it in the same commit. Write the closing note before running a code review, so the Spec reviewer, which reads the ticket, sees what was checked by hand:
 
 1. Tick every acceptance box that is met (`- [x]`). Leave any unmet box unticked and say why in the comment.
 2. Set `Status: resolved`.

@@ -7,6 +7,9 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # A test stuck in a loop can't be stopped by Vitest's test timeout; this
+    # fails the job instead of letting it run for GitHub's 6-hour default.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

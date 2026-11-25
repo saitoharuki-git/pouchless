@@ -147,11 +147,7 @@ function streakOn(day: Day, plans: PlanHistory, usedByDay: ReadonlyMap<Day, numb
 
 /** The latest Plan started on or before `day`; undefined before the first Plan. */
 function planInEffectOn(plans: PlanHistory, day: Day): Plan | undefined {
-  for (let index = plans.length - 1; index >= 0; index -= 1) {
-    const plan = plans[index]!;
-    if (daysBetween(plan.startDay, day) >= 0) return plan;
-  }
-  return undefined;
+  return plans.findLast((plan) => daysBetween(plan.startDay, day) >= 0);
 }
 
 /** Where a Plan stands on a Day. */
