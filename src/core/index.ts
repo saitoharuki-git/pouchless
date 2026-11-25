@@ -2,37 +2,20 @@ import {
   addDays,
   dayOf,
   daysBetween,
+  isTimeOfDay,
   momentOn,
   nextDayStartAfter,
   type Day,
   type DayStart,
   type TimeOfDay,
 } from "./day";
+import { type Pace, paceInterval } from "./plan-fields";
 
-export type { Day, DayStart, TimeOfDay };
+export type { Day, DayStart, TimeOfDay, Pace };
+export { paceInterval, parseBaseline } from "./plan-fields";
 
 /** The record that one Pouch was used at a particular moment. */
 export type Log = { id: string; timestamp: Date };
-
-/** How often a Step happens. */
-export type Pace = "gentle" | "steady" | "fast";
-
-/** Days between Steps for each Pace. */
-export const paceInterval: Readonly<Record<Pace, number>> = { gentle: 14, steady: 7, fast: 3 };
-
-/** The largest Baseline accepted; far above any real use, it keeps Quit Dates sane. */
-const maxBaseline = 999;
-
-/**
- * Reads a Baseline typed by the user: a whole number from 1 to 999.
- * Returns null when the text isn't one.
- */
-export function parseBaseline(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d{1,4}$/.test(trimmed)) return null;
-  const baseline = Number(trimmed);
-  return baseline >= 1 && baseline <= maxBaseline ? baseline : null;
-}
 
 /** A change the user asks for, before it is given a Day. */
 export type AdjustmentProposal = { kind: "repeatStep" } | { kind: "changePace"; pace: Pace };
@@ -81,9 +64,8 @@ export function dayStartSetting(saved: DayStart | undefined): DayStart {
 export function parseDayStart(text: string): DayStart | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(text);
   if (match === null) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  return hours < 24 && minutes < 60 ? { hours, minutes } : null;
+  const dayStart = { hours: Number(match[1]), minutes: Number(match[2]) };
+  return isTimeOfDay(dayStart) ? dayStart : null;
 }
 
 /** How moments are turned into Days, without a particular moment. */
@@ -103,9 +85,7 @@ export function logsOnDay(logs: readonly Log[], day: Day, rule: DayRule): Log[] 
  * wall-clock time.
  */
 export function backdatedLogTime(day: Day, time: TimeOfDay, clock: Clock): Date | null {
-  const isWhole = (value: number, below: number) =>
-    Number.isInteger(value) && value >= 0 && value < below;
-  if (!isWhole(time.hours, 24) || !isWhole(time.minutes, 60)) return null;
+  if (!isTimeOfDay(time)) return null;
   const moment = momentOn(day, time, clock.dayStart, clock.timeZone);
   if (moment.getTime() > clock.now.getTime()) return null;
   // A daylight-saving jump over the day-start time can move it to another Day.
@@ -335,3 +315,5 @@ export function previewAdjustment(
   const plans = adjustCurrentPlan(input.plans, proposal, input);
   return plans === null ? null : computeSnapshot({ ...input, plans });
 }
+
+export { exportBackup, parseBackup, type AppData, type BackupResult } from "./backup";

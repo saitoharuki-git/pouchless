@@ -4,10 +4,22 @@
 
 **Blocked by:** 07, 08
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Export produces a JSON file with a format version, Logs, Plan history and settings
-- [ ] Import validates the file with the core's backup parser before touching storage
-- [ ] Import asks for confirmation and replaces all data in a single IndexedDB transaction
-- [ ] A rejected file shows the errors and leaves data unchanged
-- [ ] Core tests: exported data round-trips through the parser unchanged; malformed JSON, an unknown format version, missing fields, future-dated Logs and duplicate Log ids are each rejected with an error
+- [x] Export produces a JSON file with a format version, Logs, Plan history and settings
+- [x] Import validates the file with the core's backup parser before touching storage
+- [x] Import asks for confirmation and replaces all data in a single IndexedDB transaction
+- [x] A rejected file shows the errors and leaves data unchanged
+- [x] Core tests: exported data round-trips through the parser unchanged; malformed JSON, an unknown format version, missing fields, future-dated Logs and duplicate Log ids are each rejected with an error
+
+## Comments
+
+Built in one commit (this one). The core's `exportBackup` and `parseBackup` are in `src/core/backup.ts`; the Baseline and Pace checks moved to `src/core/plan-fields.ts` so the parser can reuse them, and `isDay` / `isTimeOfDay` are in `src/core/day.ts`.
+
+Checked by hand in the preview (incognito, port 5185): seeded a Plan with a Repeat Step, 5 Logs and a 5:30 day-start time; exported (downloaded `pouchless-backup-2026-11-25.json`); imported a broken copy (duplicate Log id, a Log in 2099, Baseline 0), which listed all three errors with storage unchanged; cleared storage, set up a throwaway Plan, imported the good file, confirmed, and after a reload storage held exactly the original records.
+
+Checked only by reading the code:
+- The iOS share sheet path (`navigator.share` with a file); the preview browser took the download path.
+- That a failed write in `replaceAll` rolls the whole import back (it is one IndexedDB transaction over all three stores).
+
+Open question: on a fresh install the app shows Setup, which has no import, so restoring on a new phone means setting up a throwaway Plan first and then importing over it from Settings. An "Import a backup" link on Setup would remove that step.

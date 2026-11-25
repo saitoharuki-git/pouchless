@@ -1,5 +1,11 @@
 import { TZDate, tzOffset } from "@date-fns/tz";
-import { addDays as addCalendarDays, differenceInCalendarDays, format, parseISO } from "date-fns";
+import {
+  addDays as addCalendarDays,
+  differenceInCalendarDays,
+  format,
+  isValid,
+  parseISO,
+} from "date-fns";
 
 /** A Day, written as the calendar date it starts on, e.g. "2026-11-12". */
 export type Day = string;
@@ -86,4 +92,23 @@ export function addDays(day: Day, count: number): Day {
 /** How many Days `to` is after `from` (negative when before). */
 export function daysBetween(from: Day, to: Day): number {
   return differenceInCalendarDays(parseISO(to), parseISO(from));
+}
+
+/** Whether `value` is a Day written as its calendar date, e.g. "2026-11-12". */
+export function isDay(value: unknown): value is Day {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    isValid(parseISO(value)) &&
+    addDays(value, 0) === value
+  );
+}
+
+/** Whether `value` is a wall-clock time: whole hours 0–23 and minutes 0–59. */
+export function isTimeOfDay(value: unknown): value is TimeOfDay {
+  if (typeof value !== "object" || value === null) return false;
+  const { hours, minutes } = value as Record<string, unknown>;
+  const isWhole = (part: unknown, below: number) =>
+    Number.isInteger(part) && (part as number) >= 0 && (part as number) < below;
+  return isWhole(hours, 24) && isWhole(minutes, 60);
 }

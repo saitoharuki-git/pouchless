@@ -2,11 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import {
   adjustCurrentPlan,
   backdatedLogTime,
+  computeSnapshot,
   dayStartSetting,
+  exportBackup,
   nextDayStart,
+  parseBackup,
   startNewPlan,
   startPlan,
   type AdjustmentProposal,
+  type AppData,
   type Clock,
   type Day,
   type DayStart,
@@ -93,6 +97,7 @@ export function App({ store }: { store: AppStore }) {
     setNow(log.timestamp);
   }
 
+  const { logs, savedDayStart } = data;
   const input: SnapshotInput = {
     plans: [firstPlan, ...laterPlans],
     logTimestamps: data.logs.map((log) => log.timestamp),
@@ -141,6 +146,27 @@ export function App({ store }: { store: AppStore }) {
     setNow(new Date());
   }
 
+  function exportFile() {
+    const exportedAt = new Date();
+    const text = exportBackup({ logs, plans: input.plans, savedDayStart });
+    const { today } = computeSnapshot({ ...input, now: exportedAt });
+    return { fileName: `pouchless-backup-${today}.json`, text };
+  }
+
+  function readBackup(text: string) {
+    return parseBackup(text, new Date());
+  }
+
+  async function importBackup(imported: AppData) {
+    await store.replaceAll(imported);
+    setData({
+      logs: [...imported.logs],
+      plans: [...imported.plans],
+      savedDayStart: imported.savedDayStart,
+    });
+    openScreen("today");
+  }
+
   function openScreen(next: Screen) {
     setNow(new Date());
     setScreen(next);
@@ -182,6 +208,9 @@ export function App({ store }: { store: AppStore }) {
       <SettingsScreen
         dayStart={dayStart}
         onChangeDayStart={changeDayStart}
+        onExport={exportFile}
+        onReadBackup={readBackup}
+        onImport={importBackup}
         onBack={() => openScreen("today")}
       />
     );
