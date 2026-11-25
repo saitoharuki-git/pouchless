@@ -3,6 +3,7 @@ import {
   adjustCurrentPlan,
   backdatedLogTime,
   nextDayStart,
+  startNewPlan,
   startPlan,
   type AdjustmentProposal,
   type Day,
@@ -105,6 +106,13 @@ export function App({ store }: { store: AppStore }) {
     setData((current) => current && { ...current, plans: [...plans] });
   }
 
+  async function newPlan(choice: PlanChoice) {
+    // Start it at the same `now` the Plan screen previewed, like `adjust`.
+    const plans = startNewPlan(input.plans, choice, input);
+    await store.addPlan(plans[plans.length - 1]!);
+    setData((current) => current && { ...current, plans: [...plans] });
+  }
+
   /** Adds a forgotten Pouch; false when the time is in the future. */
   async function addLogAt(day: Day, time: TimeOfDay): Promise<boolean> {
     const addedAt = new Date();
@@ -152,7 +160,14 @@ export function App({ store }: { store: AppStore }) {
     );
   }
   if (screen === "plan") {
-    return <PlanScreen input={input} onAdjust={adjust} onBack={() => openScreen("today")} />;
+    return (
+      <PlanScreen
+        input={input}
+        onAdjust={adjust}
+        onStartNewPlan={newPlan}
+        onBack={() => openScreen("today")}
+      />
+    );
   }
   return (
     <Today

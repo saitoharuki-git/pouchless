@@ -83,7 +83,8 @@ body {
   padding: 2rem 1.25rem;
 }
 
-.setup form {
+.setup form,
+.new-plan {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
