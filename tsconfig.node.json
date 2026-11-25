@@ -5,5 +5,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "src/core/**/*.test.ts"]
+  "include": ["vite.config.ts", "build", "src/core/**/*.test.ts"]
 }
