@@ -13,7 +13,7 @@ The record that one Pouch was used at a particular moment.
 _Avoid_: Entry, event, check-in
 
 **Day**:
-The period between one day-start time and the next (default 4am), not calendar midnight. A Pouch used at 1am counts toward the previous Day.
+The period from the first time the wall clock reaches the day-start time (default 4am) until the next Day starts, not calendar midnight. A Pouch used at 1am counts toward the previous Day. On a night the clocks go back over the day-start time, the Day starts at its first reading.
 _Avoid_: Date, calendar day
 
 **Quit**:
@@ -41,6 +41,10 @@ _Avoid_: Speed, rate, difficulty
 **Repeat Step**:
 A user-initiated action that holds the current Daily Limit for one more Pace interval, pushing every remaining Step back by that amount.
 _Avoid_: Pause, slow down, retry
+
+**Adjustment**:
+A Repeat Step or Pace change, made to the current Plan on a Day. A Plan's Adjustments are kept in the order they were made.
+_Avoid_: Edit, modification
 
 **Quit Date**:
 The projected Day the Daily Limit reaches zero, given the Baseline, the Pace, and any Repeat Steps.

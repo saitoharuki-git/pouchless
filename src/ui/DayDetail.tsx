@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import {
   computeSnapshot,
   logsOnDay,
+  parseTimeOfDay,
   type Day,
   type Log,
   type SnapshotInput,
@@ -24,17 +25,17 @@ export function DayDetail({ day, input, logs, onAddLog, onDeleteLog, onBack }: P
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const snapshot = computeSnapshot(input);
-  const record = snapshot.history.find((entry) => entry.day === day);
+  const record = snapshot.history.find((dayRecord) => dayRecord.day === day);
   const dayLogs = logsOnDay(logs, day, input);
 
   async function addLog(event: FormEvent) {
     event.preventDefault();
-    const [hours, minutes] = time.split(":").map(Number);
-    if (hours === undefined || minutes === undefined || Number.isNaN(hours + minutes)) {
+    const parsed = parseTimeOfDay(time);
+    if (parsed === null) {
       setError("Choose a time.");
       return;
     }
-    if (await onAddLog(day, { hours, minutes })) {
+    if (await onAddLog(day, parsed)) {
       setTime("");
       setError(null);
     } else {
@@ -56,7 +57,7 @@ export function DayDetail({ day, input, logs, onAddLog, onDeleteLog, onBack }: P
       {record !== undefined && (
         <p className={record.slip ? "day-summary slip" : "day-summary"}>
           {record.used} of {record.dailyLimit} Pouches
-          {record.slip && ` (Slip: ${record.used - record.dailyLimit} over the Daily Limit)`}
+          {record.slip && ` (Slip: ${record.over} over the Daily Limit)`}
         </p>
       )}
 

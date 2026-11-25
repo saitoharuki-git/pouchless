@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from "react";
-import { parseDayStart, type AppData, type BackupResult, type DayStart } from "../core";
+import { parseTimeOfDay, type AppData, type BackupResult, type DayStart } from "../core";
 import { formatTimeInput } from "./format";
 
 type Props = {
@@ -35,7 +35,7 @@ export function SettingsScreen({
 
   function change(next: string) {
     setText(next);
-    const parsed = parseDayStart(next);
+    const parsed = parseTimeOfDay(next);
     if (parsed !== null) void onChangeDayStart(parsed);
   }
 

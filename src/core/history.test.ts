@@ -33,9 +33,9 @@ describe("History", () => {
   it("lists every Day from the first Plan's start Day to today, newest first", () => {
     const { history } = snapshotOn("2026-11-14", [steady], pouches("2026-11-13", 2));
     expect(history).toEqual([
-      { day: "2026-11-14", used: 0, dailyLimit: 3, slip: false },
-      { day: "2026-11-13", used: 2, dailyLimit: 3, slip: false },
-      { day: "2026-11-12", used: 0, dailyLimit: 3, slip: false },
+      { day: "2026-11-14", used: 0, dailyLimit: 3, slip: false, over: 0 },
+      { day: "2026-11-13", used: 2, dailyLimit: 3, slip: false, over: 0 },
+      { day: "2026-11-12", used: 0, dailyLimit: 3, slip: false, over: 0 },
     ]);
   });
 
@@ -51,22 +51,22 @@ describe("History", () => {
 
   it("leaves out Logs before the first Plan's start Day", () => {
     const { history } = snapshotOn("2026-11-12", [steady], pouches("2026-11-11", 5));
-    expect(history).toEqual([{ day: "2026-11-12", used: 0, dailyLimit: 3, slip: false }]);
+    expect(history).toEqual([{ day: "2026-11-12", used: 0, dailyLimit: 3, slip: false, over: 0 }]);
   });
 
   it("marks a Day over its own Daily Limit as a Slip, around a Step", () => {
     const logs = [...pouches("2026-11-18", 3), ...pouches("2026-11-19", 3)];
     const { history } = snapshotOn("2026-11-20", [steady], logs);
     expect(history.slice(0, 3)).toEqual([
-      { day: "2026-11-20", used: 0, dailyLimit: 2, slip: false },
-      { day: "2026-11-19", used: 3, dailyLimit: 2, slip: true },
-      { day: "2026-11-18", used: 3, dailyLimit: 3, slip: false },
+      { day: "2026-11-20", used: 0, dailyLimit: 2, slip: false, over: 0 },
+      { day: "2026-11-19", used: 3, dailyLimit: 2, slip: true, over: 1 },
+      { day: "2026-11-18", used: 3, dailyLimit: 3, slip: false, over: 0 },
     ]);
   });
 
   it("marks today a Slip while today is over its Daily Limit", () => {
     const { history } = snapshotOn("2026-11-12", [steady], pouches("2026-11-12", 4));
-    expect(history).toEqual([{ day: "2026-11-12", used: 4, dailyLimit: 3, slip: true }]);
+    expect(history).toEqual([{ day: "2026-11-12", used: 4, dailyLimit: 3, slip: true, over: 1 }]);
   });
 
   it("judges each Day against the Plan in effect on it across a New Plan", () => {
@@ -79,10 +79,29 @@ describe("History", () => {
     const logs = [...pouches("2026-11-19", 3), ...pouches("2026-11-20", 5)];
     const { history } = snapshotOn("2026-11-20", [steady, newPlan], logs);
     expect(history.slice(0, 2)).toEqual([
-      { day: "2026-11-20", used: 5, dailyLimit: 10, slip: false },
-      { day: "2026-11-19", used: 3, dailyLimit: 2, slip: true },
+      { day: "2026-11-20", used: 5, dailyLimit: 10, slip: false, over: 0 },
+      { day: "2026-11-19", used: 3, dailyLimit: 2, slip: true, over: 1 },
     ]);
     expect(history).toHaveLength(9);
+  });
+
+  it("shows a Daily Limit of 0 from the Day it reaches 0, with one Pouch a Slip", () => {
+    // Steps on 2026-11-19 (2), 2026-11-26 (1) and 2026-12-03 (0).
+    const { history } = snapshotOn("2026-12-03", [steady], pouches("2026-12-03", 1));
+    expect(history.slice(0, 2)).toEqual([
+      { day: "2026-12-03", used: 1, dailyLimit: 0, slip: true, over: 1 },
+      { day: "2026-12-02", used: 0, dailyLimit: 1, slip: false, over: 0 },
+    ]);
+  });
+
+  it("keeps the Daily Limit at 0 on a Day well after it reached 0", () => {
+    const logs = pouches("2027-03-01", 2);
+    const { history } = snapshotOn("2027-03-01", [steady], logs);
+    expect(history.slice(0, 2)).toEqual([
+      { day: "2027-03-01", used: 2, dailyLimit: 0, slip: true, over: 2 },
+      { day: "2027-02-28", used: 0, dailyLimit: 0, slip: false, over: 0 },
+    ]);
+    expect(history.every((record) => record.dailyLimit >= 0)).toBe(true);
   });
 
   it("puts a Log just before the day-start time on the earlier Day", () => {
