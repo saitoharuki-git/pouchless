@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   adjustCurrentPlan,
+  backdatedLogTime,
   dayStartSetting,
   nextDayStart,
   startPlan,
   type AdjustmentProposal,
   type Clock,
+  type Day,
   type DayStart,
   type Log,
   type Plan,
   type SnapshotInput,
   type PlanChoice,
+  type TimeOfDay,
 } from "../core";
 import type { AppStore } from "../storage/storage";
+import { DayDetail } from "./DayDetail";
+import { History } from "./History";
 import { PlanScreen } from "./PlanScreen";
 import { SettingsScreen } from "./SettingsScreen";
 import { Setup } from "./Setup";
@@ -20,7 +25,7 @@ import { Today } from "./Today";
 
 type Loaded = { logs: Log[]; plans: Plan[]; savedDayStart: DayStart | undefined };
 
-type Screen = "today" | "plan" | "settings";
+type Screen = "today" | "plan" | "history" | "settings" | { day: Day };
 
 export function App({ store }: { store: AppStore }) {
   const [data, setData] = useState<Loaded | null>(null);
@@ -102,6 +107,26 @@ export function App({ store }: { store: AppStore }) {
     setData((current) => current && { ...current, plans: [...plans] });
   }
 
+  /** Adds a forgotten Pouch; false when the time is in the future. */
+  async function addLogAt(day: Day, time: TimeOfDay): Promise<boolean> {
+    const addedAt = new Date();
+    const timestamp = backdatedLogTime(day, time, { ...clock, now: addedAt });
+    if (timestamp === null) return false;
+    const log: Log = { id: crypto.randomUUID(), timestamp };
+    await store.addLog(log);
+    setData((current) => current && { ...current, logs: [...current.logs, log] });
+    setNow(addedAt);
+    return true;
+  }
+
+  async function deleteLog(id: string) {
+    await store.deleteLog(id);
+    setData(
+      (current) => current && { ...current, logs: current.logs.filter((log) => log.id !== id) },
+    );
+    setNow(new Date());
+  }
+
   async function changeDayStart(next: DayStart) {
     await store.setDayStart(next);
     setData((current) => current && { ...current, savedDayStart: next });
@@ -113,6 +138,27 @@ export function App({ store }: { store: AppStore }) {
     setScreen(next);
   }
 
+  if (screen === "history") {
+    return (
+      <History
+        input={input}
+        onOpenDay={(day) => openScreen({ day })}
+        onBack={() => openScreen("today")}
+      />
+    );
+  }
+  if (typeof screen === "object") {
+    return (
+      <DayDetail
+        day={screen.day}
+        input={input}
+        logs={data.logs}
+        onAddLog={addLogAt}
+        onDeleteLog={deleteLog}
+        onBack={() => openScreen("history")}
+      />
+    );
+  }
   if (screen === "plan") {
     return <PlanScreen input={input} onAdjust={adjust} onBack={() => openScreen("today")} />;
   }
@@ -130,6 +176,7 @@ export function App({ store }: { store: AppStore }) {
       input={input}
       onLogPouch={logPouch}
       onOpenPlan={() => openScreen("plan")}
+      onOpenHistory={() => openScreen("history")}
       onOpenSettings={() => openScreen("settings")}
     />
   );

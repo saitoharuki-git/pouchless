@@ -197,7 +197,12 @@ body {
   opacity: 0.7;
 }
 
-.settings {
+.screen-links {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.screen {
   max-width: 28rem;
   margin: 0 auto;
   padding: 1.25rem;
@@ -206,12 +211,96 @@ body {
   gap: 1.25rem;
 }
 
-.settings h1,
-.settings p {
+.screen h1,
+.screen h2,
+.screen p {
   margin: 0;
 }
 
-.screen-links {
+.history,
+.logs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.history-day {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1.05rem;
+  padding: 0.75rem;
+  border: 1px solid #8884;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.history-day.slip {
+  border-color: #c0392b;
+  background: #c0392b1a;
+}
+
+.history-used {
+  font-weight: 600;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.slip-label {
+  font-size: 0.8rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  color: white;
+  background: #c0392b;
+}
+
+.day-summary {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.day-summary.slip {
+  color: #c0392b;
+}
+
+.logs li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1.1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #8884;
+}
+
+.logs button {
+  font-size: 1rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid currentColor;
+  background: none;
+  color: inherit;
+}
+
+.logs button.danger {
+  border-color: #c0392b;
+  color: white;
+  background: #c0392b;
+}
+
+.log-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.add-log {
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
 }

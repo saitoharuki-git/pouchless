@@ -5,11 +5,13 @@ export function Today({
   input,
   onLogPouch,
   onOpenPlan,
+  onOpenHistory,
   onOpenSettings,
 }: {
   input: SnapshotInput;
   onLogPouch: () => Promise<void>;
   onOpenPlan: () => void;
+  onOpenHistory: () => void;
   onOpenSettings: () => void;
 }) {
   const snapshot = computeSnapshot(input);
@@ -38,6 +40,9 @@ export function Today({
         <dd>{formatDay(snapshot.quitDate)}</dd>
       </dl>
       <nav className="screen-links">
+        <button className="open-plan" onClick={onOpenHistory}>
+          History
+        </button>
         <button className="open-plan" onClick={onOpenPlan}>
           Plan
         </button>

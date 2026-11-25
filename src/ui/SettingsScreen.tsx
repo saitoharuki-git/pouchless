@@ -19,7 +19,7 @@ export function SettingsScreen({ dayStart, onChangeDayStart, onBack }: Props) {
   }
 
   return (
-    <main className="settings">
+    <main className="screen">
       <button className="back" onClick={onBack}>
         ‹ Today
       </button>

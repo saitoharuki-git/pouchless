@@ -61,6 +61,23 @@ function startOfDay(day: Day, dayStart: DayStart, timeZone: string): number {
   return after;
 }
 
+/** A wall-clock time of day. */
+export type TimeOfDay = { hours: number; minutes: number };
+
+/**
+ * The moment within `day` when the wall clock shows `time`. A time before the
+ * day-start time falls after midnight, on the next calendar date. When
+ * daylight saving skips that wall time, the clocks' jump decides the moment.
+ */
+export function momentOn(day: Day, time: TimeOfDay, dayStart: DayStart, timeZone: string): Date {
+  const beforeDayStart = time.hours * 60 + time.minutes < dayStart.hours * 60 + dayStart.minutes;
+  const calendarDate = beforeDayStart ? addDays(day, 1) : day;
+  const [year, month, dayOfMonth] = calendarDate.split("-").map(Number) as [number, number, number];
+  return new Date(
+    new TZDate(year, month - 1, dayOfMonth, time.hours, time.minutes, timeZone).getTime(),
+  );
+}
+
 /** The Day `count` Days after `day` (or before, when negative). */
 export function addDays(day: Day, count: number): Day {
   return format(addCalendarDays(parseISO(day), count), "yyyy-MM-dd");
