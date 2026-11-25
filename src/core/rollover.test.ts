@@ -70,5 +70,27 @@ describe("nextDayStart", () => {
         }),
       ).toEqual(new Date("2026-03-08T03:00:00-04:00"));
     });
+
+    it("starts the Day at the first of two day-start times when the clocks go back", () => {
+      // 1:30am happens twice on 2026-11-01: first in EDT, then again in EST.
+      const halfPastOne = { hours: 1, minutes: 30 };
+      expect(
+        nextDayStart({
+          now: new Date("2026-10-31T12:00:00-04:00"),
+          dayStart: halfPastOne,
+          timeZone: newYork,
+        }),
+      ).toEqual(new Date("2026-11-01T01:30:00-04:00"));
+    });
+
+    it("waits a full Day from inside the repeated hour once the Day has begun", () => {
+      expect(
+        nextDayStart({
+          now: new Date("2026-11-01T01:10:00-05:00"),
+          dayStart: { hours: 1, minutes: 30 },
+          timeZone: newYork,
+        }),
+      ).toEqual(new Date("2026-11-02T01:30:00-05:00"));
+    });
   });
 });

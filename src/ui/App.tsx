@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   adjustCurrentPlan,
   backdatedLogTime,
+  dayStartSetting,
   nextDayStart,
   startNewPlan,
   startPlan,
   type AdjustmentProposal,
+  type Clock,
   type Day,
   type DayStart,
   type Log,
@@ -18,15 +20,13 @@ import type { AppStore } from "../storage/storage";
 import { DayDetail } from "./DayDetail";
 import { History } from "./History";
 import { PlanScreen } from "./PlanScreen";
+import { SettingsScreen } from "./SettingsScreen";
 import { Setup } from "./Setup";
 import { Today } from "./Today";
 
-// Fixed for now; becomes a setting later.
-const DAY_START: DayStart = { hours: 4, minutes: 0 };
+type Loaded = { logs: Log[]; plans: Plan[]; savedDayStart: DayStart | undefined };
 
-type Loaded = { logs: Log[]; plans: Plan[] };
-
-type Screen = "today" | "plan" | "history" | { day: Day };
+type Screen = "today" | "plan" | "history" | "settings" | { day: Day };
 
 export function App({ store }: { store: AppStore }) {
   const [data, setData] = useState<Loaded | null>(null);
@@ -38,10 +38,13 @@ export function App({ store }: { store: AppStore }) {
   // to an event prop.
   const [now, setNow] = useState(() => new Date());
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const dayStart = dayStartSetting(data?.savedDayStart);
+  // One Clock per render, for every screen and the rollover timer.
+  const clock: Clock = useMemo(() => ({ now, dayStart, timeZone }), [now, dayStart, timeZone]);
 
   useEffect(() => {
-    void Promise.all([store.listLogs(), store.listPlans()]).then(([logs, plans]) =>
-      setData({ logs, plans }),
+    void Promise.all([store.listLogs(), store.listPlans(), store.getDayStart()]).then(
+      ([logs, plans, savedDayStart]) => setData({ logs, plans, savedDayStart }),
     );
   }, [store]);
 
@@ -61,12 +64,13 @@ export function App({ store }: { store: AppStore }) {
   }, []);
 
   // Roll every screen over to the new Day at the day-start time, even if the
-  // app is left open. A timer that fires early only reschedules itself.
+  // app is left open. A timer that fires early only reschedules itself, and a
+  // new day-start time reschedules it.
   useEffect(() => {
-    const rollover = nextDayStart({ now, dayStart: DAY_START, timeZone });
+    const rollover = nextDayStart(clock);
     const timer = setTimeout(() => setNow(new Date()), rollover.getTime() - Date.now());
     return () => clearTimeout(timer);
-  }, [now, timeZone]);
+  }, [clock]);
 
   if (data === null) return null;
 
@@ -74,12 +78,12 @@ export function App({ store }: { store: AppStore }) {
   if (firstPlan === undefined) {
     async function finishSetup(choice: PlanChoice) {
       const finishedAt = new Date();
-      const plan = startPlan(choice, { now: finishedAt, dayStart: DAY_START, timeZone });
+      const plan = startPlan(choice, { ...clock, now: finishedAt });
       await store.addPlan(plan);
       setData((current) => current && { ...current, plans: [plan] });
       setNow(finishedAt);
     }
-    return <Setup clock={{ now, dayStart: DAY_START, timeZone }} onStart={finishSetup} />;
+    return <Setup clock={clock} onStart={finishSetup} />;
   }
 
   async function logPouch() {
@@ -92,9 +96,7 @@ export function App({ store }: { store: AppStore }) {
   const input: SnapshotInput = {
     plans: [firstPlan, ...laterPlans],
     logTimestamps: data.logs.map((log) => log.timestamp),
-    dayStart: DAY_START,
-    timeZone,
-    now,
+    ...clock,
   };
 
   async function adjust(proposal: AdjustmentProposal) {
@@ -116,7 +118,7 @@ export function App({ store }: { store: AppStore }) {
   /** Adds a forgotten Pouch; false when the time is in the future. */
   async function addLogAt(day: Day, time: TimeOfDay): Promise<boolean> {
     const addedAt = new Date();
-    const timestamp = backdatedLogTime(day, time, { now: addedAt, dayStart: DAY_START, timeZone });
+    const timestamp = backdatedLogTime(day, time, { ...clock, now: addedAt });
     if (timestamp === null) return false;
     const log: Log = { id: crypto.randomUUID(), timestamp };
     await store.addLog(log);
@@ -130,6 +132,12 @@ export function App({ store }: { store: AppStore }) {
     setData(
       (current) => current && { ...current, logs: current.logs.filter((log) => log.id !== id) },
     );
+    setNow(new Date());
+  }
+
+  async function changeDayStart(next: DayStart) {
+    await store.setDayStart(next);
+    setData((current) => current && { ...current, savedDayStart: next });
     setNow(new Date());
   }
 
@@ -169,12 +177,22 @@ export function App({ store }: { store: AppStore }) {
       />
     );
   }
+  if (screen === "settings") {
+    return (
+      <SettingsScreen
+        dayStart={dayStart}
+        onChangeDayStart={changeDayStart}
+        onBack={() => openScreen("today")}
+      />
+    );
+  }
   return (
     <Today
       input={input}
       onLogPouch={logPouch}
       onOpenPlan={() => openScreen("plan")}
       onOpenHistory={() => openScreen("history")}
+      onOpenSettings={() => openScreen("settings")}
     />
   );
 }

@@ -6,11 +6,13 @@ export function Today({
   onLogPouch,
   onOpenPlan,
   onOpenHistory,
+  onOpenSettings,
 }: {
   input: SnapshotInput;
   onLogPouch: () => Promise<void>;
   onOpenPlan: () => void;
   onOpenHistory: () => void;
+  onOpenSettings: () => void;
 }) {
   const snapshot = computeSnapshot(input);
   const over = snapshot.left < 0;
@@ -43,6 +45,9 @@ export function Today({
         </button>
         <button className="open-plan" onClick={onOpenPlan}>
           Plan
+        </button>
+        <button className="open-plan" onClick={onOpenSettings}>
+          Settings
         </button>
       </nav>
     </main>
