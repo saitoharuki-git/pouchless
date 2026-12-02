@@ -1,6 +1,7 @@
 import { dayOf, daysBetween, isDay, isTimeOfDay, type Day, type DayStart } from "./day";
 import { dayStartSetting, type Adjustment, type Log, type Plan, type PlanHistory } from "./index";
 import { isBaseline, isPace } from "./plan-fields";
+import { isPrice, type Purchase } from "./spending";
 
 /** Everything the app stores: what a backup holds. */
 export type AppData = {
@@ -8,13 +9,22 @@ export type AppData = {
   plans: PlanHistory;
   /** The saved day-start time; undefined when the user hasn't chosen one. */
   savedDayStart: DayStart | undefined;
+  purchases: readonly Purchase[];
+  /** The saved Can Price in euro cents; undefined when the user hasn't chosen one. */
+  savedCanPrice: number | undefined;
 };
 
 /** Marks a JSON file as a Pouchless backup. */
 const formatName = "pouchless-backup";
 
-/** The format version this app writes and reads. */
-const formatVersion = 1;
+/** The format version this app writes. */
+const formatVersion = 2;
+
+/**
+ * Version 1 is from before Purchases (ticket 10): it has no Purchases and no
+ * Can Price, so it reads as none bought and the default Can Price.
+ */
+const purchasesSince = 2;
 
 /** All of `data` as the text of a backup file. */
 export function exportBackup(data: AppData): string {
@@ -23,7 +33,12 @@ export function exportBackup(data: AppData): string {
     version: formatVersion,
     logs: data.logs.map((log) => ({ id: log.id, timestamp: log.timestamp.toISOString() })),
     plans: data.plans,
-    settings: { dayStart: data.savedDayStart ?? null },
+    settings: { dayStart: data.savedDayStart ?? null, canPrice: data.savedCanPrice ?? null },
+    purchases: data.purchases.map((purchase) => ({
+      id: purchase.id,
+      timestamp: purchase.timestamp.toISOString(),
+      price: purchase.price,
+    })),
   };
   return JSON.stringify(file, null, 2);
 }
@@ -33,7 +48,7 @@ export type BackupResult = { ok: true; data: AppData } | { ok: false; errors: st
 /**
  * Reads the text of a backup file. Returns the app data it holds, or every
  * problem found, so a bad file never reaches storage. `now` and the IANA
- * `timeZone` decide which Logs and Plans would be in the future.
+ * `timeZone` decide which Logs, Plans and Purchases would be in the future.
  */
 export function parseBackup(text: string, now: Date, timeZone: string): BackupResult {
   let file: unknown;
@@ -48,60 +63,116 @@ export function parseBackup(text: string, now: Date, timeZone: string): BackupRe
   if (!isRecord(file) || file.format !== formatName) {
     return { ok: false, errors: ["This file isn't a Pouchless backup."] };
   }
-  if (file.version !== formatVersion) {
+  if (file.version !== 1 && file.version !== formatVersion) {
     return {
       ok: false,
       errors: [
-        `This backup is format version ${String(file.version)}, but this app reads only version ${formatVersion}. Update the app and try again.`,
+        `This backup is format version ${String(file.version)}, but this app reads only versions 1 and ${formatVersion}. Update the app and try again.`,
       ],
     };
   }
+  const hasPurchases = file.version >= purchasesSince;
 
   const errors: string[] = [];
-  const logs = readLogs(file.logs, now, errors);
+  const logs = readTimed(file.logs, "Log", now, errors, (log) => log);
   const plans = readPlans(file.plans, errors);
-  const savedDayStart = readSettings(file.settings, errors);
-  if (plans !== null && savedDayStart !== null) {
-    const today = dayOf(now, { dayStart: dayStartSetting(savedDayStart), timeZone });
+  const settings = readSettings(file.settings, hasPurchases, errors);
+  const purchases = hasPurchases
+    ? readTimed(file.purchases, "Purchase", now, errors, readPrice)
+    : [];
+  if (plans !== null && settings !== null) {
+    const today = dayOf(now, { dayStart: dayStartSetting(settings.dayStart), timeZone });
     checkPlanStartDays(plans, today, errors);
   }
-  if (errors.length > 0 || logs === null || plans === null || savedDayStart === null) {
+  if (
+    errors.length > 0 ||
+    logs === null ||
+    plans === null ||
+    settings === null ||
+    purchases === null
+  ) {
     return { ok: false, errors };
   }
-  return { ok: true, data: { logs, plans, savedDayStart } };
+  return {
+    ok: true,
+    data: {
+      logs,
+      plans,
+      savedDayStart: settings.dayStart,
+      purchases,
+      savedCanPrice: settings.canPrice,
+    },
+  };
 }
 
-/** The Logs, each with a unique id and a timestamp no later than `now`. */
-function readLogs(value: unknown, now: Date, errors: string[]): Log[] | null {
+/** A record read with its id and moment, before its own fields are added. */
+type Timed = { id: string; timestamp: Date };
+
+/**
+ * The Logs or Purchases (`noun`), each with a unique id and a timestamp no
+ * later than `now`. `finish` reads the record's other fields, pushing an error
+ * and returning null when they are invalid.
+ */
+function readTimed<T>(
+  value: unknown,
+  noun: "Log" | "Purchase",
+  now: Date,
+  errors: string[],
+  finish: (
+    timed: Timed,
+    record: Record<string, unknown>,
+    name: string,
+    errors: string[],
+  ) => T | null,
+): T[] | null {
   if (!Array.isArray(value)) {
-    errors.push("The backup has no list of Logs.");
+    errors.push(`The backup has no list of ${noun}s.`);
     return null;
   }
-  const logs: Log[] = [];
-  // The number of the first Log with each id.
+  const read: T[] = [];
+  // The number of the first record with each id.
   const firstWithId = new Map<string, number>();
-  value.forEach((log: unknown, index) => {
-    const name = `Log ${index + 1}`;
-    if (!isRecord(log)) {
-      errors.push(`${name} isn't a Log.`);
+  value.forEach((record: unknown, index) => {
+    const name = `${noun} ${index + 1}`;
+    if (!isRecord(record)) {
+      errors.push(`${name} isn't a ${noun}.`);
       return;
     }
-    const { id, timestamp } = log;
+    const { id, timestamp } = record;
     const moment = typeof timestamp === "string" ? new Date(timestamp) : null;
     const hasId = typeof id === "string" && id !== "";
     if (!hasId) errors.push(`${name} has no id.`);
     const sameId = hasId ? firstWithId.get(id) : undefined;
-    if (sameId !== undefined) errors.push(`${name} has the same id as Log ${sameId}.`);
+    if (sameId !== undefined) errors.push(`${name} has the same id as ${noun} ${sameId}.`);
     else if (hasId) firstWithId.set(id, index + 1);
+    let valid = hasId;
     if (moment === null || Number.isNaN(moment.getTime())) {
       errors.push(`${name} has no valid timestamp.`);
+      valid = false;
     } else if (moment.getTime() > now.getTime()) {
       errors.push(`${name} is in the future.`);
-    } else if (hasId) {
-      logs.push({ id, timestamp: moment });
+      valid = false;
     }
+    const finished = valid
+      ? finish({ id: id as string, timestamp: moment as Date }, record, name, errors)
+      : null;
+    if (finished !== null) read.push(finished);
   });
-  return logs;
+  return read;
+}
+
+/** A Purchase's price in euro cents. */
+function readPrice(
+  timed: Timed,
+  record: Record<string, unknown>,
+  name: string,
+  errors: string[],
+): Purchase | null {
+  if (!isPrice(record.price)) {
+    errors.push(`${name} has no valid price (a whole number of euro cents, from 1 to 999999).`);
+    return null;
+  }
+  return { ...timed, price: record.price };
 }
 
 function readPlans(value: unknown, errors: string[]): PlanHistory | null {
@@ -198,19 +269,33 @@ function checkPlanStartDays(plans: PlanHistory, today: Day, errors: string[]): v
   });
 }
 
-/** The saved day-start time, undefined when none was saved, or null when invalid. */
-function readSettings(value: unknown, errors: string[]): DayStart | undefined | null {
+/** The saved settings; each is undefined when none was saved. */
+type Settings = { dayStart: DayStart | undefined; canPrice: number | undefined };
+
+/**
+ * The saved settings, or null when any is invalid. A backup from before
+ * Purchases (`hasCanPrice` false) has no Can Price.
+ */
+function readSettings(value: unknown, hasCanPrice: boolean, errors: string[]): Settings | null {
   if (!isRecord(value)) {
     errors.push("The backup has no settings.");
     return null;
   }
-  const { dayStart } = value;
-  if (dayStart === null) return undefined;
-  if (!isTimeOfDay(dayStart)) {
+  const { dayStart, canPrice } = value;
+  const before = errors.length;
+  if (dayStart !== null && !isTimeOfDay(dayStart)) {
     errors.push("The backup's day-start time isn't a valid time.");
-    return null;
   }
-  return { hours: dayStart.hours, minutes: dayStart.minutes };
+  if (hasCanPrice && canPrice !== null && !isPrice(canPrice)) {
+    errors.push("The backup's Can Price isn't a valid price.");
+  }
+  if (errors.length > before) return null;
+  return {
+    dayStart: isTimeOfDay(dayStart)
+      ? { hours: dayStart.hours, minutes: dayStart.minutes }
+      : undefined,
+    canPrice: hasCanPrice && isPrice(canPrice) ? canPrice : undefined,
+  };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

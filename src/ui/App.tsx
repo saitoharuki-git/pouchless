@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   adjustCurrentPlan,
   backdatedLogTime,
+  buyCan,
+  canPriceSetting,
   computeSnapshot,
+  computeSpending,
   dayStartSetting,
   exportBackup,
   nextDayStart,
@@ -16,6 +19,7 @@ import {
   type DayStart,
   type Log,
   type Plan,
+  type Purchase,
   type SnapshotInput,
   type PlanChoice,
   type TimeOfDay,
@@ -24,13 +28,20 @@ import type { AppStore } from "../storage/storage";
 import { DayDetail } from "./DayDetail";
 import { History } from "./History";
 import { PlanScreen } from "./PlanScreen";
+import { Purchases } from "./Purchases";
 import { SettingsScreen } from "./SettingsScreen";
 import { Setup } from "./Setup";
 import { Today } from "./Today";
 
-type Loaded = { logs: Log[]; plans: Plan[]; savedDayStart: DayStart | undefined };
+type Loaded = {
+  logs: Log[];
+  plans: Plan[];
+  savedDayStart: DayStart | undefined;
+  purchases: Purchase[];
+  savedCanPrice: number | undefined;
+};
 
-type Screen = "today" | "plan" | "history" | "settings" | { day: Day };
+type Screen = "today" | "plan" | "history" | "settings" | "purchases" | { day: Day };
 
 export function App({ store }: { store: AppStore }) {
   const [data, setData] = useState<Loaded | null>(null);
@@ -47,8 +58,14 @@ export function App({ store }: { store: AppStore }) {
   const clock: Clock = useMemo(() => ({ now, dayStart, timeZone }), [now, dayStart, timeZone]);
 
   useEffect(() => {
-    void Promise.all([store.listLogs(), store.listPlans(), store.getDayStart()]).then(
-      ([logs, plans, savedDayStart]) => setData({ logs, plans, savedDayStart }),
+    void Promise.all([
+      store.listLogs(),
+      store.listPlans(),
+      store.getDayStart(),
+      store.listPurchases(),
+      store.getCanPrice(),
+    ]).then(([logs, plans, savedDayStart, purchases, savedCanPrice]) =>
+      setData({ logs, plans, savedDayStart, purchases, savedCanPrice }),
     );
   }, [store]);
 
@@ -97,7 +114,9 @@ export function App({ store }: { store: AppStore }) {
     setNow(log.timestamp);
   }
 
-  const { logs, savedDayStart } = data;
+  const { logs, savedDayStart, purchases, savedCanPrice } = data;
+  const canPrice = canPriceSetting(savedCanPrice);
+  const spending = computeSpending(purchases, clock);
   const input: SnapshotInput = {
     plans: [firstPlan, ...laterPlans],
     logTimestamps: data.logs.map((log) => log.timestamp),
@@ -140,6 +159,30 @@ export function App({ store }: { store: AppStore }) {
     setNow(new Date());
   }
 
+  async function buy() {
+    const purchase = buyCan(crypto.randomUUID(), canPrice, { now: new Date() });
+    await store.addPurchase(purchase);
+    setData((current) => current && { ...current, purchases: [...current.purchases, purchase] });
+    setNow(purchase.timestamp);
+  }
+
+  async function deletePurchase(id: string) {
+    await store.deletePurchase(id);
+    setData(
+      (current) =>
+        current && {
+          ...current,
+          purchases: current.purchases.filter((purchase) => purchase.id !== id),
+        },
+    );
+    setNow(new Date());
+  }
+
+  async function changeCanPrice(next: number) {
+    await store.setCanPrice(next);
+    setData((current) => current && { ...current, savedCanPrice: next });
+  }
+
   async function changeDayStart(next: DayStart) {
     await store.setDayStart(next);
     setData((current) => current && { ...current, savedDayStart: next });
@@ -148,7 +191,13 @@ export function App({ store }: { store: AppStore }) {
 
   function exportFile() {
     const exportedAt = new Date();
-    const text = exportBackup({ logs, plans: input.plans, savedDayStart });
+    const text = exportBackup({
+      logs,
+      plans: input.plans,
+      savedDayStart,
+      purchases,
+      savedCanPrice,
+    });
     const { today } = computeSnapshot({ ...input, now: exportedAt });
     return { fileName: `pouchless-backup-${today}.json`, text };
   }
@@ -159,6 +208,8 @@ export function App({ store }: { store: AppStore }) {
       logs: [...imported.logs],
       plans: [...imported.plans],
       savedDayStart: imported.savedDayStart,
+      purchases: [...imported.purchases],
+      savedCanPrice: imported.savedCanPrice,
     });
     openScreen("today");
   }
@@ -199,11 +250,22 @@ export function App({ store }: { store: AppStore }) {
       />
     );
   }
+  if (screen === "purchases") {
+    return (
+      <Purchases
+        spending={spending}
+        onDeletePurchase={deletePurchase}
+        onBack={() => openScreen("today")}
+      />
+    );
+  }
   if (screen === "settings") {
     return (
       <SettingsScreen
         dayStart={dayStart}
         onChangeDayStart={changeDayStart}
+        canPrice={canPrice}
+        onChangeCanPrice={changeCanPrice}
         onExport={exportFile}
         onReadBackup={(text) => parseBackup(text, new Date(), timeZone)}
         onImport={importBackup}
@@ -214,7 +276,10 @@ export function App({ store }: { store: AppStore }) {
   return (
     <Today
       input={input}
+      spending={spending}
       onLogPouch={logPouch}
+      onBuyCan={buy}
+      onOpenPurchases={() => openScreen("purchases")}
       onOpenPlan={() => openScreen("plan")}
       onOpenHistory={() => openScreen("history")}
       onOpenSettings={() => openScreen("settings")}

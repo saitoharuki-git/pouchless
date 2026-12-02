@@ -54,6 +54,20 @@ _Avoid_: End date, target date
 The most Pouches the Plan allows on a given Day.
 _Avoid_: Target, allowance, budget
 
+## Spending
+
+**Can**:
+A container of Pouches the user buys.
+_Avoid_: Tin, box, pack
+
+**Purchase**:
+The record that one Can was bought at a particular moment and price. A Purchase keeps its price when the Can Price changes later.
+_Avoid_: Order, transaction, expense
+
+**Can Price**:
+What the user pays for one Can, used for each new Purchase. It is €4.90 until the user changes it.
+_Avoid_: Cost, rate
+
 ## Progress
 
 **Streak**:

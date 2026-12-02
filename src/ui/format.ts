@@ -33,3 +33,12 @@ export const paceName = (pace: Pace): string => paceNames[pace];
 /** A day-start time as a time input's value, e.g. "04:00". */
 export const formatTimeInput = ({ hours, minutes }: DayStart): string =>
   `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+
+const euro = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
+
+/** An amount in euro cents for display, e.g. "€9.80". */
+export const formatEuro = (cents: number): string => euro.format(cents / 100);
+
+/** A Can Price as a text input's value, e.g. "4.90". */
+export const formatPriceInput = (cents: number): string =>
+  `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
