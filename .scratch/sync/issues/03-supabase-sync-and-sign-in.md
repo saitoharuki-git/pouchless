@@ -34,3 +34,15 @@ Checked by hand on port 5193, incognito:
 - `npm run build` with dummy values, and with both values set to empty strings (sync off: no project URL in the bundle).
 
 Checked only by reading the code, since it needs the real project (ticket 04): pulls and pushes against real PostgREST and RLS, a successful `verifyOtp` and session refresh, the session surviving an app restart, paging past 500 rows, and a reload after another device's change.
+
+### Code review fixes
+
+On branch `sync-review-fixes`.
+
+- Pulls page by keyset instead of `.range` offsets: each page asks for rows after the last one, by `(synced_at, id or key)`, using the server's own `synced_at` text so microseconds still compare equal. An offset could skip a row that a push moved to the end mid-paging. Rows' `synced_at` is dropped before they become records.
+- The server now keeps the newer copy on a racing push (see ticket 02), and `Remote`'s docs say so.
+- `SyncService.syncNow()` syncs when signed in and waits for it and any reload; the backup import calls it before replacing (see ticket 01 for what stays impossible offline).
+- `main.tsx` connects `store.onWrite` to `sync.afterWrite`, replacing the hand-listed `syncAfterWrites` wrapper, so a new write method can't be missed.
+- `SupabaseConfig` names the config type.
+
+Checked only by reading, as before: keyset paging against real PostgREST, including the quoted `or` filter.

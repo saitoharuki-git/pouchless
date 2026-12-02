@@ -28,6 +28,39 @@ begin
 end;
 $$;
 
+-- Keeps the stored row when an update brings an older change, so a push that
+-- lost a race to another device's newer push can't overwrite it. This is the
+-- app's merge rule (.scratch/sync/spec.md): the later `updated_at` wins, and a
+-- tie goes to a deleted record, then to the incoming row. A skipped update
+-- leaves `synced_at` alone too, so no device pulls the row again for nothing.
+create or replace function public.keep_newer_record()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.updated_at < old.updated_at
+    or (new.updated_at = old.updated_at and old.deleted and not new.deleted) then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+-- The same for `values`, which have no tombstones.
+create or replace function public.keep_newer_value()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.updated_at < old.updated_at then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
 -- One row per Log.
 create table if not exists public.logs (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -54,7 +87,7 @@ create table if not exists public.purchases (
 -- One row per user and key: the Plan history and each setting, each merged
 -- as a whole value. `values` is a reserved word in SQL, so it is quoted here;
 -- the Data API serves it as /rest/v1/values. The app stores `value` as
--- {"value": ...}: a setting reset to its default is null, and the Data API
+-- {"value": ...}: a setting cleared to its default is null, and the Data API
 -- would store a bare JSON null as SQL NULL.
 create table if not exists public."values" (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -68,6 +101,19 @@ create table if not exists public."values" (
 create index if not exists logs_user_id_synced_at on public.logs (user_id, synced_at);
 create index if not exists purchases_user_id_synced_at on public.purchases (user_id, synced_at);
 create index if not exists values_user_id_synced_at on public."values" (user_id, synced_at);
+
+-- A row trigger returning null skips the update and every trigger after it.
+-- Triggers fire in name order, and "keep" sorts before "set", but returning
+-- null stops the update whatever the order.
+create or replace trigger logs_keep_newer
+  before update on public.logs
+  for each row execute function public.keep_newer_record();
+create or replace trigger purchases_keep_newer
+  before update on public.purchases
+  for each row execute function public.keep_newer_record();
+create or replace trigger values_keep_newer
+  before update on public."values"
+  for each row execute function public.keep_newer_value();
 
 create or replace trigger logs_set_synced_at
   before insert or update on public.logs
@@ -86,7 +132,8 @@ alter table public."values" enable row level security;
 -- Only signed-in users reach the tables, and never with delete.
 revoke all on table public.logs, public.purchases, public."values" from anon, authenticated;
 grant select, insert, update on table public.logs, public.purchases, public."values" to authenticated;
-revoke execute on function public.set_synced_at() from public, anon, authenticated;
+revoke execute on function public.set_synced_at(), public.keep_newer_record(),
+  public.keep_newer_value() from public, anon, authenticated;
 
 -- `(select auth.uid())` is evaluated once per query rather than per row.
 drop policy if exists "Own logs: select" on public.logs;

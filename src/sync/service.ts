@@ -1,4 +1,5 @@
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseConfig } from "./config";
 import { createSyncEngine, type Replica } from "./engine";
 import { connectSupabase, supabaseRemote } from "./supabase";
 
@@ -31,6 +32,11 @@ export type SyncService = {
   start(onChangedLocally: () => Promise<void>): () => void;
   /** Call after every local write: syncs shortly after, once a burst of writes has settled. */
   afterWrite(): void;
+  /**
+   * When signed in, syncs now and resolves once that sync and any reload it
+   * caused are done, whether it succeeded or not. Resolves at once otherwise.
+   */
+  syncNow(): Promise<void>;
   /** Emails a sign-in code to `email`; resolves to an error message, or null when sent. */
   sendCode(email: string): Promise<string | null>;
   /** Signs in with the emailed code; resolves to an error message, or null when signed in. */
@@ -42,10 +48,7 @@ export type SyncService = {
 /** How long after a local write to sync, so a burst of taps syncs once. */
 const AFTER_WRITE_DELAY_MS = 2_000;
 
-export function createSyncService(
-  config: { url: string; publishableKey: string },
-  replica: Replica,
-): SyncService {
+export function createSyncService(config: SupabaseConfig, replica: Replica): SyncService {
   const client: SupabaseClient = connectSupabase(config);
   const engine = createSyncEngine({
     replica,
@@ -141,6 +144,12 @@ export function createSyncService(
       localWrites += 1;
       clearTimeout(afterWriteTimer);
       afterWriteTimer = setTimeout(sync, AFTER_WRITE_DELAY_MS);
+    },
+
+    async syncNow() {
+      sync();
+      // A failed reload mustn't stop what the caller does next.
+      await syncing.catch(() => {});
     },
 
     async sendCode(email) {

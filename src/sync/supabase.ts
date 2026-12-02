@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseConfig } from "./config";
 import type { Remote } from "./engine";
 import {
   fromRows,
@@ -11,13 +12,7 @@ import {
 } from "./rows";
 
 /** A client for the project at `url`. */
-export function connectSupabase({
-  url,
-  publishableKey,
-}: {
-  url: string;
-  publishableKey: string;
-}): SupabaseClient {
+export function connectSupabase({ url, publishableKey }: SupabaseConfig): SupabaseClient {
   // The session is kept in localStorage and refreshed in the background (the
   // defaults). Sign-in is by code, never by a link back into the app.
   return createClient(url, publishableKey, { auth: { detectSessionInUrl: false } });
@@ -51,18 +46,30 @@ type Synced<Row> = Row & { synced_at: string };
  */
 export function supabaseRemote(client: SupabaseClient): Remote {
   async function pullTable<Row>(table: Table, since: string | null): Promise<Synced<Row>[]> {
+    const idColumn = table === "values" ? "key" : "id";
     const rows: Synced<Row>[] = [];
-    for (let from = 0; ; from += PAGE_SIZE) {
+    // Keyset paging: each page starts after the last row of the one before, by
+    // (synced_at, id or key). An offset could skip rows when a push moves one
+    // to the end while paging.
+    let after: { syncedAt: string; id: string } | null = null;
+    for (;;) {
       let query = client.from(table).select(columns[table]);
       if (since !== null) query = query.gt("synced_at", since);
-      const { data, error } = await query
-        .order("synced_at")
-        .order(table === "values" ? "key" : "id")
-        .range(from, from + PAGE_SIZE - 1);
+      if (after !== null) {
+        // The server's own `synced_at` text, microseconds included, so `eq` matches.
+        const syncedAt = JSON.stringify(after.syncedAt);
+        const id = JSON.stringify(after.id);
+        query = query.or(
+          `synced_at.gt.${syncedAt},and(synced_at.eq.${syncedAt},${idColumn}.gt.${id})`,
+        );
+      }
+      const { data, error } = await query.order("synced_at").order(idColumn).limit(PAGE_SIZE);
       if (error) throw error;
       const page = data as unknown as Synced<Row>[];
       rows.push(...page);
       if (page.length < PAGE_SIZE) return rows;
+      const last = page[page.length - 1] as Synced<Row> & Record<typeof idColumn, string>;
+      after = { syncedAt: last.synced_at, id: last[idColumn] };
     }
   }
 
@@ -93,7 +100,6 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         pullTable<PurchaseRow>("purchases", since),
         pullTable<ValueRow>("values", since),
       ]);
-      const rows: Rows = { logs, purchases, values };
       const latest = [...logs, ...purchases, ...values].reduce<string | null>(
         (later, row) =>
           later === null || parseTimestamp(row.synced_at) > parseTimestamp(later)
@@ -101,7 +107,17 @@ export function supabaseRemote(client: SupabaseClient): Remote {
             : later,
         cursor,
       );
+      const rows: Rows = {
+        logs: logs.map(withoutSyncedAt),
+        purchases: purchases.map(withoutSyncedAt),
+        values: values.map(withoutSyncedAt),
+      };
       return { changes: fromRows(rows), cursor: latest };
     },
   };
+}
+
+/** A pulled row without the server's `synced_at`, which only the cursor uses. */
+function withoutSyncedAt<Row>({ synced_at: _syncedAt, ...row }: Synced<Row>): Row {
+  return row as Row;
 }

@@ -1,12 +1,16 @@
-import { changedSince, isEmpty, mergeRemote, type SyncData } from "../core";
+import { changedSince, isEmpty, mergeRemote, syncedValueKeys, type SyncData } from "../core";
 
 /**
  * The server, as the sync engine sees it. Records and values are matched by
- * id or key; a push replaces the server's copies without merging, so the
- * engine pushes only local changes that won the merge.
+ * id or key. The engine pushes only local changes that won the merge, but
+ * another device can push between this one's pull and push, so the server
+ * applies the merge rule too and keeps its copy when a push brings an older one.
  */
 export type Remote = {
-  /** Saves `changes` on the server, replacing the records and values with the same id or key. */
+  /**
+   * Saves `changes` on the server over the records and values with the same id
+   * or key, except where the server's copy wins the merge rule.
+   */
   push(changes: SyncData): Promise<void>;
   /**
    * Everything saved on the server after `cursor` (null: everything), and the
@@ -112,9 +116,7 @@ function changesAnything(current: SyncData, written: SyncData): boolean {
   return (
     differs(written.logs, current.logs) ||
     differs(written.purchases, current.purchases) ||
-    (written.plans !== undefined && !isSame(written.plans, current.plans)) ||
-    (written.dayStart !== undefined && !isSame(written.dayStart, current.dayStart)) ||
-    (written.canPrice !== undefined && !isSame(written.canPrice, current.canPrice))
+    syncedValueKeys.some((key) => written[key] !== undefined && !isSame(written[key], current[key]))
   );
 }
 
