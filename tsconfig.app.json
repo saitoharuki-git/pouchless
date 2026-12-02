@@ -7,5 +7,6 @@
     "types": ["vite/client"]
   },
   "references": [{ "path": "./tsconfig.core.json" }],
-  "include": ["src/main.tsx", "src/storage", "src/ui"]
+  "include": ["src/main.tsx", "src/storage", "src/sync", "src/ui"],
+  "exclude": ["src/sync/**/*.test.ts"]
 }

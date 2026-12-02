@@ -308,3 +308,16 @@ export {
   type PurchaseRecord,
   type Spending,
 } from "./spending";
+export {
+  changedSince,
+  deleteRecord,
+  isEmpty,
+  liveRecords,
+  mergeRemote,
+  replaceWithBackup,
+  type Stamped,
+  type SyncData,
+  type SyncedLog,
+  type SyncedPurchase,
+  type Versioned,
+} from "./sync";
