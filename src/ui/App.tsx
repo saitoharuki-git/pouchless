@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   adjustCurrentPlan,
   backdatedLogTime,
@@ -25,12 +25,14 @@ import {
   type TimeOfDay,
 } from "../core";
 import type { AppStore } from "../storage/storage";
+import type { SyncService, SyncStatus } from "../sync/service";
 import { DayDetail } from "./DayDetail";
 import { History } from "./History";
 import { PlanScreen } from "./PlanScreen";
 import { Purchases } from "./Purchases";
 import { SettingsScreen } from "./SettingsScreen";
 import { Setup } from "./Setup";
+import { SyncSection } from "./SyncSection";
 import { Today } from "./Today";
 
 type Loaded = {
@@ -43,7 +45,7 @@ type Loaded = {
 
 type Screen = "today" | "plan" | "history" | "settings" | "purchases" | { day: Day };
 
-export function App({ store }: { store: AppStore }) {
+export function App({ store, sync }: { store: AppStore; sync: SyncService | null }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [screen, setScreen] = useState<Screen>("today");
   // App is the only place that reads the clock: into state here, in its own async
@@ -57,17 +59,28 @@ export function App({ store }: { store: AppStore }) {
   // One Clock per render, for every screen and the rollover timer.
   const clock: Clock = useMemo(() => ({ now, dayStart, timeZone }), [now, dayStart, timeZone]);
 
+  const load = useCallback(
+    () =>
+      Promise.all([
+        store.listLogs(),
+        store.listPlans(),
+        store.getDayStart(),
+        store.listPurchases(),
+        store.getCanPrice(),
+      ]).then(([logs, plans, savedDayStart, purchases, savedCanPrice]) =>
+        setData({ logs, plans, savedDayStart, purchases, savedCanPrice }),
+      ),
+    [store],
+  );
+
   useEffect(() => {
-    void Promise.all([
-      store.listLogs(),
-      store.listPlans(),
-      store.getDayStart(),
-      store.listPurchases(),
-      store.getCanPrice(),
-    ]).then(([logs, plans, savedDayStart, purchases, savedCanPrice]) =>
-      setData({ logs, plans, savedDayStart, purchases, savedCanPrice }),
-    );
-  }, [store]);
+    void load();
+  }, [load]);
+
+  // Sync in the background, and show what another device changed.
+  useEffect(() => sync?.start(load), [sync, load]);
+  const syncStatus = useSyncStatus(sync);
+  const syncSection = sync && <SyncSection sync={sync} status={syncStatus} />;
 
   // Refresh `now` when the app comes back to the foreground, so no screen shows
   // a stale Day or count. `pageshow` covers a restore from the back-forward
@@ -104,7 +117,7 @@ export function App({ store }: { store: AppStore }) {
       setData((current) => current && { ...current, plans: [plan] });
       setNow(finishedAt);
     }
-    return <Setup clock={clock} onStart={finishSetup} />;
+    return <Setup clock={clock} onStart={finishSetup} syncSection={syncSection} />;
   }
 
   async function logPouch() {
@@ -269,6 +282,7 @@ export function App({ store }: { store: AppStore }) {
         onExport={exportFile}
         onReadBackup={(text) => parseBackup(text, new Date(), timeZone)}
         onImport={importBackup}
+        syncSection={syncSection}
         onBack={() => openScreen("today")}
       />
     );
@@ -285,4 +299,12 @@ export function App({ store }: { store: AppStore }) {
       onOpenSettings={() => openScreen("settings")}
     />
   );
+}
+
+const signedOut: SyncStatus = { kind: "signedOut" };
+const noChanges = () => () => {};
+
+/** The sync status, kept current; signed out when sync is off. */
+function useSyncStatus(sync: SyncService | null): SyncStatus {
+  return useSyncExternalStore(sync?.subscribe ?? noChanges, sync?.getStatus ?? (() => signedOut));
 }

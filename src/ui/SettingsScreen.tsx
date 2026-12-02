@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent, type ReactNode } from "react";
 import {
   parseCanPrice,
   parseTimeOfDay,
@@ -20,6 +20,8 @@ type Props = {
   onReadBackup: (text: string) => BackupResult;
   /** Replaces everything in the app with an imported backup. */
   onImport: (data: AppData) => Promise<void>;
+  /** Sign-in and sync status; null when sync is off. */
+  syncSection: ReactNode;
   onBack: () => void;
 };
 
@@ -38,6 +40,7 @@ export function SettingsScreen({
   onExport,
   onReadBackup,
   onImport,
+  syncSection,
   onBack,
 }: Props) {
   // What the input shows; it may be blank or half-typed while the user edits.
@@ -123,6 +126,8 @@ export function SettingsScreen({
       <p className="note">
         What a Can of Pouches costs. A change applies only to Cans bought after it.
       </p>
+
+      {syncSection}
 
       <section className="plan-action">
         <h2>Backup</h2>
