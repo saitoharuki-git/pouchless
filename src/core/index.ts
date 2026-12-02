@@ -299,3 +299,12 @@ export function previewAdjustment(
 }
 
 export { exportBackup, parseBackup, type AppData, type BackupResult } from "./backup";
+export {
+  buyCan,
+  canPriceSetting,
+  computeSpending,
+  parseCanPrice,
+  type Purchase,
+  type PurchaseRecord,
+  type Spending,
+} from "./spending";

@@ -1,15 +1,21 @@
-import { computeSnapshot, type SnapshotInput } from "../core";
-import { formatDay, formatNextStep } from "./format";
+import { computeSnapshot, type SnapshotInput, type Spending } from "../core";
+import { formatDay, formatEuro, formatNextStep } from "./format";
 
 export function Today({
   input,
+  spending,
   onLogPouch,
+  onBuyCan,
+  onOpenPurchases,
   onOpenPlan,
   onOpenHistory,
   onOpenSettings,
 }: {
   input: SnapshotInput;
+  spending: Spending;
   onLogPouch: () => Promise<void>;
+  onBuyCan: () => Promise<void>;
+  onOpenPurchases: () => void;
   onOpenPlan: () => void;
   onOpenHistory: () => void;
   onOpenSettings: () => void;
@@ -39,6 +45,24 @@ export function Today({
         <dt>Quit Date</dt>
         <dd>{formatDay(snapshot.quitDate)}</dd>
       </dl>
+      <section className="spending" aria-label="Spending on Pouches">
+        <dl className="plan-facts">
+          <dt>Spent</dt>
+          <dd>
+            {formatEuro(spending.total)} on {spending.cans} {spending.cans === 1 ? "Can" : "Cans"}
+          </dd>
+          <dt>This month</dt>
+          <dd>{formatEuro(spending.thisMonth)}</dd>
+        </dl>
+        <div className="screen-links">
+          <button className="open-plan" onClick={() => void onBuyCan()}>
+            Bought a can
+          </button>
+          <button className="open-plan" onClick={onOpenPurchases}>
+            Purchases
+          </button>
+        </div>
+      </section>
       <nav className="screen-links">
         <button className="open-plan" onClick={onOpenHistory}>
           History

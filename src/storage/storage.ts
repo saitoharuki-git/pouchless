@@ -1,7 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { Adjustment, AppData, DayStart, Log, Pace, Plan } from "../core";
+import type { Adjustment, AppData, DayStart, Log, Pace, Plan, Purchase } from "../core";
 
 type StoredLog = { id: string; timestamp: number };
+
+/** A Purchase as stored (database version 4, ticket 10); `price` is in euro cents. */
+type StoredPurchase = { id: string; timestamp: number; price: number };
 
 /**
  * A Plan as stored. `pace` is the initial Pace. Plans saved before adjustments
@@ -19,7 +22,9 @@ interface PouchlessDB extends DBSchema {
   /** The Plan history, oldest first, keyed by an auto-incrementing number. */
   plans: { key: number; value: StoredPlan };
   /** Device settings, one record per setting name (database version 3, ticket 08). */
-  settings: { key: "dayStart"; value: DayStart };
+  /** The Can Price is in euro cents (ticket 10). */
+  settings: { key: "dayStart" | "canPrice"; value: DayStart | number };
+  purchases: { key: string; value: StoredPurchase };
 }
 
 export type AppStore = {
@@ -34,7 +39,13 @@ export type AppStore = {
   /** The saved day-start time; undefined when the user hasn't chosen one. */
   getDayStart(): Promise<DayStart | undefined>;
   setDayStart(dayStart: DayStart): Promise<void>;
-  /** Replaces every Log, Plan and setting with `data`, all or nothing. */
+  listPurchases(): Promise<Purchase[]>;
+  addPurchase(purchase: Purchase): Promise<void>;
+  deletePurchase(id: string): Promise<void>;
+  /** The saved Can Price in euro cents; undefined when the user hasn't chosen one. */
+  getCanPrice(): Promise<number | undefined>;
+  setCanPrice(canPrice: number): Promise<void>;
+  /** Replaces every Log, Plan, Purchase and setting with `data`, all or nothing. */
   replaceAll(data: AppData): Promise<void>;
 };
 
@@ -46,6 +57,18 @@ const toLog = (stored: StoredLog): Log => ({
 const toStoredLog = (log: Log): StoredLog => ({
   id: log.id,
   timestamp: log.timestamp.getTime(),
+});
+
+const toPurchase = (stored: StoredPurchase): Purchase => ({
+  id: stored.id,
+  timestamp: new Date(stored.timestamp),
+  price: stored.price,
+});
+
+const toStoredPurchase = (purchase: Purchase): StoredPurchase => ({
+  id: purchase.id,
+  timestamp: purchase.timestamp.getTime(),
+  price: purchase.price,
 });
 
 const toPlan = (stored: StoredPlan): Plan => ({
@@ -67,11 +90,12 @@ export async function openAppStore(): Promise<AppStore> {
   // iOS may decline; exporting a backup from Settings is the backstop.
   void navigator.storage?.persist?.();
 
-  const db: IDBPDatabase<PouchlessDB> = await openDB<PouchlessDB>("pouchless", 3, {
+  const db: IDBPDatabase<PouchlessDB> = await openDB<PouchlessDB>("pouchless", 4, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) db.createObjectStore("logs", { keyPath: "id" });
       if (oldVersion < 2) db.createObjectStore("plans", { autoIncrement: true });
       if (oldVersion < 3) db.createObjectStore("settings");
+      if (oldVersion < 4) db.createObjectStore("purchases", { keyPath: "id" });
     },
     blocking() {
       // Another page (e.g. a newer version of the app) needs to upgrade or delete
@@ -107,25 +131,43 @@ export async function openAppStore(): Promise<AppStore> {
       await tx.done;
     },
     async getDayStart() {
-      const stored = await db.get("settings", "dayStart");
+      const stored = (await db.get("settings", "dayStart")) as DayStart | undefined;
       return stored && { hours: stored.hours, minutes: stored.minutes };
     },
     async setDayStart(dayStart) {
       await db.put("settings", { hours: dayStart.hours, minutes: dayStart.minutes }, "dayStart");
     },
+    async listPurchases() {
+      return (await db.getAll("purchases")).map(toPurchase);
+    },
+    async addPurchase(purchase) {
+      await db.add("purchases", toStoredPurchase(purchase));
+    },
+    async deletePurchase(id) {
+      await db.delete("purchases", id);
+    },
+    async getCanPrice() {
+      return (await db.get("settings", "canPrice")) as number | undefined;
+    },
+    async setCanPrice(canPrice) {
+      await db.put("settings", canPrice, "canPrice");
+    },
     async replaceAll(data) {
       // One transaction: if any write fails, IndexedDB rolls back every store.
-      const tx = db.transaction(["logs", "plans", "settings"], "readwrite");
+      const tx = db.transaction(["logs", "plans", "settings", "purchases"], "readwrite");
       const logs = tx.objectStore("logs");
       const plans = tx.objectStore("plans");
       const settings = tx.objectStore("settings");
-      await Promise.all([logs.clear(), plans.clear(), settings.clear()]);
+      const purchases = tx.objectStore("purchases");
+      await Promise.all([logs.clear(), plans.clear(), settings.clear(), purchases.clear()]);
       await Promise.all([
         ...data.logs.map((log) => logs.add(toStoredLog(log))),
         ...data.plans.map((plan) => plans.add(toStoredPlan(plan))),
+        ...data.purchases.map((purchase) => purchases.add(toStoredPurchase(purchase))),
         ...(data.savedDayStart === undefined
           ? []
           : [settings.put({ ...data.savedDayStart }, "dayStart")]),
+        ...(data.savedCanPrice === undefined ? [] : [settings.put(data.savedCanPrice, "canPrice")]),
         tx.done,
       ]);
     },

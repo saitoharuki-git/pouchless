@@ -27,11 +27,12 @@ Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the 
     request.onerror = fail;
   });
   const db = await new Promise((done, fail) => {
-    const request = indexedDB.open("pouchless", 3);
+    const request = indexedDB.open("pouchless", 4);
     request.onupgradeneeded = () => {
       request.result.createObjectStore("logs", { keyPath: "id" });
       request.result.createObjectStore("plans", { autoIncrement: true });
       request.result.createObjectStore("settings");
+      request.result.createObjectStore("purchases", { keyPath: "id" });
     };
     request.onsuccess = () => done(request.result);
     request.onerror = fail;

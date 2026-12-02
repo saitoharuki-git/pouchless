@@ -25,6 +25,11 @@ const data: AppData = {
     { baseline: 4, initialPace: "fast", startDay: "2026-11-20", adjustments: [] },
   ],
   savedDayStart: { hours: 5, minutes: 30 },
+  purchases: [
+    { id: "p1", timestamp: new Date("2026-11-20T18:00:00+09:00"), price: 490 },
+    { id: "p2", timestamp: now, price: 525 },
+  ],
+  savedCanPrice: 525,
 };
 
 /** The export of `data` as a plain object, to break in one place. */
@@ -36,8 +41,25 @@ const errorsFor = (file: unknown) => {
 };
 
 describe("Exporting and importing a backup", () => {
-  it("round-trips Logs, the Plan history and settings unchanged", () => {
+  it("round-trips Logs, the Plan history, Purchases and settings unchanged", () => {
     expect(parseBackup(exportBackup(data), now, tokyo)).toEqual({ ok: true, data });
+  });
+
+  it("round-trips no Purchases and no saved Can Price", () => {
+    const none: AppData = { ...data, purchases: [], savedCanPrice: undefined };
+
+    expect(parseBackup(exportBackup(none), now, tokyo)).toEqual({ ok: true, data: none });
+  });
+
+  it("imports a version 1 backup, from before Purchases, as no Purchases and the default Can Price", () => {
+    const { purchases: _purchases, settings, ...rest } = exported();
+    const { canPrice: _canPrice, ...settingsWithoutCanPrice } = settings as Record<string, unknown>;
+    const versionOne = { ...rest, version: 1, settings: settingsWithoutCanPrice };
+
+    expect(parseBackup(JSON.stringify(versionOne), now, tokyo)).toEqual({
+      ok: true,
+      data: { ...data, purchases: [], savedCanPrice: undefined },
+    });
   });
 });
 
@@ -50,8 +72,8 @@ describe("Rejecting a backup", () => {
   });
 
   it("rejects a format version this app doesn't know", () => {
-    expect(errorsFor({ ...exported(), version: 2 })).toEqual([
-      "This backup is format version 2, but this app reads only version 1. Update the app and try again.",
+    expect(errorsFor({ ...exported(), version: 3 })).toEqual([
+      "This backup is format version 3, but this app reads only versions 1 and 2. Update the app and try again.",
     ]);
   });
 
@@ -60,13 +82,70 @@ describe("Rejecting a backup", () => {
     expect(errorsFor([1, 2])).toEqual(["This file isn't a Pouchless backup."]);
   });
 
-  it("rejects a backup missing its Logs, Plan history or settings, naming each", () => {
-    const { logs: _logs, plans: _plans, settings: _settings, ...rest } = exported();
+  it("rejects a backup missing its Logs, Plan history, Purchases or settings, naming each", () => {
+    const {
+      logs: _logs,
+      plans: _plans,
+      settings: _settings,
+      purchases: _purchases,
+      ...rest
+    } = exported();
 
     expect(errorsFor(rest)).toEqual([
       "The backup has no list of Logs.",
       "The backup has no Plan history.",
       "The backup has no settings.",
+      "The backup has no list of Purchases.",
+    ]);
+  });
+
+  it("rejects a Purchase later than now, and accepts one exactly at now", () => {
+    const file = exported();
+    const purchases = file.purchases as Record<string, unknown>[];
+    const oneSecondLater = new Date(now.getTime() + 1000).toISOString();
+
+    expect(errorsFor(file)).toEqual([]);
+    expect(
+      errorsFor({
+        ...file,
+        purchases: [...purchases, { id: "p3", timestamp: oneSecondLater, price: 490 }],
+      }),
+    ).toEqual(["Purchase 3 is in the future."]);
+  });
+
+  it("rejects Purchases that share an id", () => {
+    const file = exported();
+    const purchases = file.purchases as Record<string, unknown>[];
+
+    expect(errorsFor({ ...file, purchases: [...purchases, { ...purchases[0] }] })).toEqual([
+      "Purchase 3 has the same id as Purchase 1.",
+    ]);
+  });
+
+  it.each([0, -490, 4.9, "490", null])("rejects a Purchase with price %j", (price) => {
+    const file = exported();
+    const [first, ...later] = file.purchases as Record<string, unknown>[];
+
+    expect(errorsFor({ ...file, purchases: [{ ...first, price }, ...later] })).toEqual([
+      "Purchase 1 has no valid price (a whole number of euro cents, from 1 to 999999).",
+    ]);
+  });
+
+  it("rejects a Purchase with no id or timestamp", () => {
+    const file = exported();
+
+    expect(errorsFor({ ...file, purchases: [{ price: 490 }, "a Can"] })).toEqual([
+      "Purchase 1 has no id.",
+      "Purchase 1 has no valid timestamp.",
+      "Purchase 2 isn't a Purchase.",
+    ]);
+  });
+
+  it.each([0, 4.9, "490"])("rejects a saved Can Price of %j", (canPrice) => {
+    const file = exported();
+
+    expect(errorsFor({ ...file, settings: { ...(file.settings as object), canPrice } })).toEqual([
+      "The backup's Can Price isn't a valid price.",
     ]);
   });
 
@@ -148,7 +227,7 @@ describe("Rejecting a backup", () => {
   it("judges which Day is today by the backup's own day-start time", () => {
     // 3am in Tokyo on 2026-11-25 is still 2026-11-24 with a 5:30am day-start time.
     const earlyNow = new Date("2026-11-25T03:00:00+09:00");
-    const file = { ...withPlans([plan("2026-11-25")]), logs: [] };
+    const file = { ...withPlans([plan("2026-11-25")]), logs: [], purchases: [] };
     const result = parseBackup(JSON.stringify(file), earlyNow, tokyo);
     expect(result.ok ? [] : result.errors).toEqual(["Plan 1 starts in the future."]);
   });
