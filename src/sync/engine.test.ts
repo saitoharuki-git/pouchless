@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import {
+  deleteRecord,
+  liveRecords,
+  replaceWithBackup,
+  type AppData,
+  type Plan,
+  type SyncData,
+} from "../core";
+import { createSyncEngine, type SyncEngine } from "./engine";
+import { InMemoryRemote, InMemoryReplica } from "./in-memory";
+
+const at = (time: string) => new Date(`2026-11-20T${time}:00+09:00`);
+
+const plan: Plan = { baseline: 5, initialPace: "steady", startDay: "2026-11-01", adjustments: [] };
+
+const nothing: SyncData = {
+  logs: [],
+  purchases: [],
+  plans: undefined,
+  dayStart: undefined,
+  canPrice: undefined,
+};
+
+/** A simulated device: its own local data and clock, syncing through `remote`. */
+class Device {
+  readonly replica = new InMemoryReplica();
+  readonly engine: SyncEngine;
+  now = at("06:00");
+
+  constructor(remote: InMemoryRemote) {
+    this.engine = createSyncEngine({ replica: this.replica, remote, now: () => this.now });
+  }
+
+  /** Makes a change at `time` on this device's clock. */
+  private async write(time: string, change: (current: SyncData) => SyncData) {
+    this.now = at(time);
+    await this.replica.update(change);
+  }
+
+  logPouch(id: string, time: string) {
+    return this.write(time, () => ({
+      ...nothing,
+      logs: [{ id, timestamp: at(time), updatedAt: at(time), deleted: false }],
+    }));
+  }
+
+  deleteLog(id: string, time: string) {
+    return this.write(time, (current) => ({
+      ...nothing,
+      logs: current.logs.filter((log) => log.id === id).map((log) => deleteRecord(log, at(time))),
+    }));
+  }
+
+  startPlans(plans: readonly [Plan, ...Plan[]], time: string) {
+    return this.write(time, () => ({ ...nothing, plans: { value: plans, updatedAt: at(time) } }));
+  }
+
+  importBackup(backup: AppData, time: string) {
+    return this.write(time, (current) => replaceWithBackup(current, backup, at(time)));
+  }
+
+  async sync(time: string) {
+    this.now = at(time);
+    return this.engine.sync();
+  }
+
+  async logIds() {
+    const { logs } = await this.replica.read();
+    return liveRecords(logs)
+      .map((log) => log.id)
+      .toSorted();
+  }
+
+  async plans() {
+    return (await this.replica.read()).plans?.value;
+  }
+}
+
+function twoDevices() {
+  const remote = new InMemoryRemote();
+  return { remote, phone: new Device(remote), mac: new Device(remote) };
+}
+
+describe("Syncing two devices", () => {
+  it("converges after both log Pouches offline", async () => {
+    const { phone, mac } = twoDevices();
+    await phone.logPouch("phone-1", "07:00");
+    await mac.logPouch("mac-1", "07:30");
+    await phone.logPouch("phone-2", "08:00");
+
+    await phone.sync("09:00");
+    await mac.sync("09:01");
+    await phone.sync("09:02");
+
+    expect(await phone.logIds()).toEqual(["mac-1", "phone-1", "phone-2"]);
+    expect(await mac.logIds()).toEqual(["mac-1", "phone-1", "phone-2"]);
+  });
+
+  it("propagates a deleted Log", async () => {
+    const { phone, mac } = twoDevices();
+    await phone.logPouch("a", "07:00");
+    await phone.logPouch("b", "07:10");
+    await phone.sync("07:20");
+    await mac.sync("07:30");
+
+    await mac.deleteLog("a", "08:00");
+    await mac.sync("08:10");
+    await phone.sync("08:20");
+
+    expect(await phone.logIds()).toEqual(["b"]);
+  });
+
+  it("replaces the Plan history on the other device after a New Plan", async () => {
+    const { phone, mac } = twoDevices();
+    await phone.startPlans([plan], "07:00");
+    await phone.sync("07:10");
+    await mac.sync("07:20");
+
+    const newPlan: Plan = { ...plan, baseline: 3, startDay: "2026-11-20" };
+    await mac.startPlans([plan, newPlan], "08:00");
+    await mac.sync("08:10");
+    await phone.sync("08:20");
+
+    expect(await phone.plans()).toEqual([plan, newPlan]);
+  });
+
+  it("keeps a change whose push failed and pushes it on the next sync", async () => {
+    const { remote, phone, mac } = twoDevices();
+    await phone.logPouch("a", "07:00");
+
+    remote.failNextPush();
+    const failed = await phone.sync("07:10");
+    await mac.sync("07:20");
+    expect(failed.ok).toBe(false);
+    expect(await mac.logIds()).toEqual([]);
+
+    await phone.sync("08:00");
+    await mac.sync("08:10");
+
+    expect(await phone.logIds()).toEqual(["a"]);
+    expect(await mac.logIds()).toEqual(["a"]);
+  });
+
+  it("propagates an imported backup, replacing the other device's data", async () => {
+    const { phone, mac } = twoDevices();
+    await phone.startPlans([plan], "07:00");
+    await phone.logPouch("old", "07:00");
+    await phone.sync("07:10");
+    await mac.sync("07:20");
+
+    const backupPlan: Plan = { ...plan, baseline: 8 };
+    await phone.importBackup(
+      {
+        logs: [{ id: "from-backup", timestamp: at("06:00") }],
+        plans: [backupPlan],
+        savedDayStart: undefined,
+        purchases: [],
+        savedCanPrice: undefined,
+      },
+      "08:00",
+    );
+    await phone.sync("08:10");
+    await mac.sync("08:20");
+
+    expect(await mac.logIds()).toEqual(["from-backup"]);
+    expect(await mac.plans()).toEqual([backupPlan]);
+  });
+
+  it("reports whether a sync changed the local data", async () => {
+    const { phone, mac } = twoDevices();
+    await phone.logPouch("a", "07:00");
+
+    expect(await phone.sync("07:10")).toEqual({ ok: true, changedLocally: false });
+    expect(await mac.sync("07:20")).toEqual({ ok: true, changedLocally: true });
+    expect(await mac.sync("07:30")).toEqual({ ok: true, changedLocally: false });
+  });
+});

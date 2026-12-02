@@ -14,7 +14,7 @@ Any open app tab closes its connection and reloads.
 
 ## Seed a Plan and past Logs
 
-Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the records as `src/storage/storage.ts` stores them. If that file's `openDB` version or record types have changed since, update this snippet to match. Days are in the browser's time zone, and each Log is at noon, well clear of the day-start time. No day-start time is saved, so it is the 4am default; to test the setting, add a Log near the day-start time and change it on the Settings screen.
+Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the records as `src/storage/storage.ts` stores them. If that file's `openDB` version or record types have changed since, update this snippet to match. Days are in the browser's time zone, and each Log is at noon, well clear of the day-start time. No day-start time is saved, so it is the 4am default. To test the version 5 upgrade instead, seed at version 4: drop `updatedAt`, `deleted` and `plansUpdatedAt`; to test the setting, add a Log near the day-start time and change it on the Settings screen.
 
 ```js
 (async () => {
@@ -27,7 +27,7 @@ Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the 
     request.onerror = fail;
   });
   const db = await new Promise((done, fail) => {
-    const request = indexedDB.open("pouchless", 4);
+    const request = indexedDB.open("pouchless", 5);
     request.onupgradeneeded = () => {
       request.result.createObjectStore("logs", { keyPath: "id" });
       request.result.createObjectStore("plans", { autoIncrement: true });
@@ -37,14 +37,13 @@ Run this on `/icon.svg`, then navigate to `/`. It clears storage and writes the 
     request.onsuccess = () => done(request.result);
     request.onerror = fail;
   });
-  const tx = db.transaction(["logs", "plans"], "readwrite");
+  const tx = db.transaction(["logs", "plans", "settings"], "readwrite");
   for (const plan of plans) tx.objectStore("plans").add(plan);
-  logDays.forEach((day, index) =>
-    tx.objectStore("logs").add({
-      id: `seed-${index}`,
-      timestamp: new Date(`${day}T12:00:00`).getTime() + index,
-    }),
-  );
+  tx.objectStore("settings").put(Date.now(), "plansUpdatedAt");
+  logDays.forEach((day, index) => {
+    const timestamp = new Date(`${day}T12:00:00`).getTime() + index;
+    tx.objectStore("logs").add({ id: `seed-${index}`, timestamp, updatedAt: timestamp, deleted: false });
+  });
   await new Promise((done) => (tx.oncomplete = done));
   db.close();
 })();
