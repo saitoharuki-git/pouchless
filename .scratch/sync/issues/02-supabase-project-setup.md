@@ -29,3 +29,10 @@ Checked by running:
 - `scripts/supabase-setup.sh`: `bash -n` passes. `shellcheck` 0.11 is clean on the authored stages; its three findings are all in the wizard template's library, which isn't edited (SC1087 there is a false positive, and two helpers go unused).
 
 Checked only by reading: the wizard was not run end to end, since it needs the user's Supabase account. I traced it statically. Both values are captured with format checks (`https://<ref>.supabase.co`, `sb_publishable_…`, and a secret key is refused). Both are written to `.env.local` and set as the repo variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, which match `vars.*` in `check.yml`. The project ref, taken from the URL, builds the SQL editor and template links. The schema and template body go to the clipboard with `pbcopy`. The dashboard paths, key names, both OTP templates (Magic link or OTP, and Confirm sign up) and `{{ .Token }}` come from Supabase's current docs (API keys, passwordless email, regions, React quickstart, rate limits), not from the live dashboard.
+
+### Code review fixes
+
+On branch `sync-review-fixes`. Edited in place, since the wizard hasn't been run yet.
+
+- `supabase/schema.sql` gains `keep_newer_record` (for `logs` and `purchases`) and `keep_newer_value` (for `values`), each a `before update` trigger. When an update brings an older `updated_at`, or ties with a stored tombstone while not deleted itself, it returns null: the row and its `synced_at` stay as they were. So a stale push that lost a race to another device's newer push can no longer overwrite it. Execute on both functions is revoked from `public`, `anon` and `authenticated`.
+- Checked in PGlite as before (stub `auth`, roles, schema run twice), with upserts written as PostgREST sends them: an older push kept the newer row and left its `synced_at`; a delete at the same `updated_at` replaced a live row; a live row at the same `updated_at` didn't replace a tombstone; a newer live row did; Purchases and values kept the newer row; a value tie went to the incoming row; `authenticated` couldn't call the trigger functions. Not run against real Supabase.

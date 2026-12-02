@@ -216,6 +216,9 @@ export function App({ store, sync }: { store: AppStore; sync: SyncService | null
   }
 
   async function importBackup(imported: AppData) {
+    // Pull first, so the replacement also deletes records this device has
+    // only just heard of from the others.
+    await sync?.syncNow();
     await store.replaceAll(imported);
     setData({
       logs: [...imported.logs],

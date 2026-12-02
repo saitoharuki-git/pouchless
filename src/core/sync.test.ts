@@ -5,6 +5,9 @@ import {
   computeSpending,
   liveRecords,
   mergeRemote,
+  noSyncData,
+  planHistoryChangedAt,
+  lastChangedBeforeSync,
   replaceWithBackup,
   type AppData,
   type SyncData,
@@ -20,14 +23,7 @@ const log = (id: string, updatedAt: string, deleted = false): SyncedLog => ({
   deleted,
 });
 
-const data = (part: Partial<SyncData>): SyncData => ({
-  logs: [],
-  purchases: [],
-  plans: undefined,
-  dayStart: undefined,
-  canPrice: undefined,
-  ...part,
-});
+const data = (part: Partial<SyncData>): SyncData => ({ ...noSyncData, ...part });
 
 describe("Merging remote changes into local data", () => {
   it("takes a remote record newer than the local one", () => {
@@ -191,7 +187,7 @@ describe("Importing a backup", () => {
     ]);
   });
 
-  it("replaces the Plan history and every setting, an unsaved one as reset to its default", () => {
+  it("replaces the Plan history and every setting, an unsaved one cleared to its default", () => {
     const current = data({
       plans: { value: [{ ...plan, baseline: 9 }], updatedAt: at("08:00") },
       dayStart: { value: { hours: 6, minutes: 0 }, updatedAt: at("08:00") },
@@ -202,5 +198,72 @@ describe("Importing a backup", () => {
     expect(written.plans).toEqual({ value: [plan], updatedAt: now });
     expect(written.dayStart).toEqual({ value: null, updatedAt: now });
     expect(written.canPrice).toEqual({ value: 500, updatedAt: now });
+  });
+});
+
+describe("Dating a Plan history saved before sync", () => {
+  const rule = { dayStart: { hours: 4, minutes: 0 }, timeZone: "Asia/Tokyo" };
+  const plan: Plan = {
+    baseline: 5,
+    initialPace: "steady",
+    startDay: "2026-10-01",
+    adjustments: [],
+  };
+
+  it("dates it at the start of the Day of its latest Plan start or Adjustment", () => {
+    const history = [
+      plan,
+      {
+        ...plan,
+        startDay: "2026-11-01",
+        adjustments: [
+          { kind: "repeatStep", day: "2026-11-15" },
+          { kind: "changePace", pace: "fast", day: "2026-11-10" },
+        ],
+      },
+    ] as const;
+
+    expect(planHistoryChangedAt(history, rule)).toEqual(new Date("2026-11-15T04:00:00+09:00"));
+  });
+
+  it("lets an active Plan win over an older one, whichever device upgraded later", () => {
+    const active: Plan = { ...plan, startDay: "2026-11-15" };
+    // The phone upgraded first; the Mac, with its stale Plan, a week later.
+    const phone = data({
+      plans: { value: [active], updatedAt: planHistoryChangedAt([active], rule) },
+    });
+    const mac = data({ plans: { value: [plan], updatedAt: planHistoryChangedAt([plan], rule) } });
+
+    expect(mergeRemote(mac, phone).plans?.value).toEqual([active]);
+    expect(mergeRemote(phone, mac).plans).toBeUndefined();
+  });
+});
+
+describe("Dating settings saved before sync", () => {
+  const rule = { dayStart: { hours: 4, minutes: 0 }, timeZone: "Asia/Tokyo" };
+  const plans = [
+    { baseline: 5, initialPace: "steady", startDay: "2026-11-01", adjustments: [] },
+  ] as const;
+
+  it("dates them at the device's latest Log, Purchase or Plan change", () => {
+    expect(
+      lastChangedBeforeSync(
+        {
+          logs: [{ timestamp: at("08:00") }],
+          purchases: [{ timestamp: at("09:30") }],
+          plans,
+        },
+        rule,
+      ),
+    ).toEqual(at("09:30"));
+    expect(lastChangedBeforeSync({ logs: [], purchases: [], plans }, rule)).toEqual(
+      new Date("2026-11-01T04:00:00+09:00"),
+    );
+  });
+
+  it("dates them at the earliest moment when the device has nothing else", () => {
+    expect(lastChangedBeforeSync({ logs: [], purchases: [], plans: undefined }, rule)).toEqual(
+      new Date(0),
+    );
   });
 });

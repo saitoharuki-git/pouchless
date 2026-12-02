@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   deleteRecord,
   liveRecords,
+  noSyncData,
   replaceWithBackup,
   type AppData,
+  type DayStart,
   type Plan,
   type SyncData,
 } from "../core";
@@ -13,14 +15,6 @@ import { InMemoryRemote, InMemoryReplica } from "./in-memory";
 const at = (time: string) => new Date(`2026-11-20T${time}:00+09:00`);
 
 const plan: Plan = { baseline: 5, initialPace: "steady", startDay: "2026-11-01", adjustments: [] };
-
-const nothing: SyncData = {
-  logs: [],
-  purchases: [],
-  plans: undefined,
-  dayStart: undefined,
-  canPrice: undefined,
-};
 
 /** A simulated device: its own local data and clock, syncing through `remote`. */
 class Device {
@@ -40,20 +34,30 @@ class Device {
 
   logPouch(id: string, time: string) {
     return this.write(time, () => ({
-      ...nothing,
+      ...noSyncData,
       logs: [{ id, timestamp: at(time), updatedAt: at(time), deleted: false }],
     }));
   }
 
   deleteLog(id: string, time: string) {
     return this.write(time, (current) => ({
-      ...nothing,
+      ...noSyncData,
       logs: current.logs.filter((log) => log.id === id).map((log) => deleteRecord(log, at(time))),
     }));
   }
 
+  setDayStart(dayStart: DayStart, time: string) {
+    return this.write(time, () => ({
+      ...noSyncData,
+      dayStart: { value: dayStart, updatedAt: at(time) },
+    }));
+  }
+
   startPlans(plans: readonly [Plan, ...Plan[]], time: string) {
-    return this.write(time, () => ({ ...nothing, plans: { value: plans, updatedAt: at(time) } }));
+    return this.write(time, () => ({
+      ...noSyncData,
+      plans: { value: plans, updatedAt: at(time) },
+    }));
   }
 
   importBackup(backup: AppData, time: string) {
@@ -109,6 +113,21 @@ describe("Syncing two devices", () => {
     await phone.sync("08:20");
 
     expect(await phone.logIds()).toEqual(["b"]);
+  });
+
+  it("propagates a delete made on a device whose clock is behind", async () => {
+    const { phone, mac } = twoDevices();
+    await phone.logPouch("a", "10:00");
+    await phone.sync("10:05");
+    await mac.sync("09:00");
+
+    // The Mac's clock reads earlier than when the phone logged the Pouch.
+    await mac.deleteLog("a", "09:10");
+    await mac.sync("09:15");
+    await phone.sync("10:20");
+
+    expect(await phone.logIds()).toEqual([]);
+    expect(await mac.logIds()).toEqual([]);
   });
 
   it("replaces the Plan history on the other device after a New Plan", async () => {
@@ -177,6 +196,50 @@ describe("Syncing two devices", () => {
   });
 });
 
+/** Wraps a Remote so a test can run another device's sync between a pull and the push after it. */
+class RacingRemote implements Remote {
+  beforeNextPush: (() => Promise<unknown>) | null = null;
+
+  constructor(private readonly inner: Remote) {}
+
+  pull(cursor: string | null) {
+    return this.inner.pull(cursor);
+  }
+
+  async push(changes: SyncData) {
+    const race = this.beforeNextPush;
+    this.beforeNextPush = null;
+    await race?.();
+    return this.inner.push(changes);
+  }
+}
+
+describe("Racing pushes", () => {
+  it("keeps the newer change when an older one is pushed after it", async () => {
+    const remote = new InMemoryRemote();
+    const racing = new RacingRemote(remote);
+    const replica = new InMemoryReplica();
+    let now = at("07:20");
+    const phone = createSyncEngine({ replica, remote: racing, now: () => now });
+    const mac = new Device(remote);
+    await replica.update(() => ({
+      ...noSyncData,
+      dayStart: { value: { hours: 5, minutes: 0 }, updatedAt: at("07:20") },
+    }));
+    await mac.setDayStart({ hours: 6, minutes: 0 }, "07:25");
+
+    // The phone pulls, the Mac pushes its newer change, then the phone pushes.
+    racing.beforeNextPush = () => mac.sync("07:26");
+    await phone.sync();
+    now = at("07:30");
+    await phone.sync();
+    await mac.sync("07:31");
+
+    expect((await replica.read()).dayStart?.value).toEqual({ hours: 6, minutes: 0 });
+    expect((await mac.replica.read()).dayStart?.value).toEqual({ hours: 6, minutes: 0 });
+  });
+});
+
 /** Wraps a Remote so a test can hold each pull until it lets it go. */
 class HeldRemote implements Remote {
   pulls = 0;
@@ -225,7 +288,7 @@ describe("Overlapping syncs", () => {
     const engine = createSyncEngine({ replica, remote: held, now: () => now });
     const mac = new Device(remote);
     await replica.update(() => ({
-      ...nothing,
+      ...noSyncData,
       logs: [{ id: "a", timestamp: at("07:00"), updatedAt: at("07:00"), deleted: false }],
     }));
 
@@ -236,7 +299,7 @@ describe("Overlapping syncs", () => {
     const third = engine.sync();
     now = at("07:15");
     await replica.update(() => ({
-      ...nothing,
+      ...noSyncData,
       logs: [{ id: "b", timestamp: at("07:15"), updatedAt: at("07:15"), deleted: false }],
     }));
 
