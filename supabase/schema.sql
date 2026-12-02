@@ -53,7 +53,9 @@ create table if not exists public.purchases (
 
 -- One row per user and key: the Plan history and each setting, each merged
 -- as a whole value. `values` is a reserved word in SQL, so it is quoted here;
--- the Data API serves it as /rest/v1/values.
+-- the Data API serves it as /rest/v1/values. The app stores `value` as
+-- {"value": ...}: a setting reset to its default is null, and the Data API
+-- would store a bare JSON null as SQL NULL.
 create table if not exists public."values" (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   key text not null check (key in ('plans', 'dayStart', 'canPrice')),

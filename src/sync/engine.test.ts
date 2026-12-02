@@ -7,7 +7,7 @@ import {
   type Plan,
   type SyncData,
 } from "../core";
-import { createSyncEngine, type SyncEngine } from "./engine";
+import { createSyncEngine, type Remote, type SyncEngine } from "./engine";
 import { InMemoryRemote, InMemoryReplica } from "./in-memory";
 
 const at = (time: string) => new Date(`2026-11-20T${time}:00+09:00`);
@@ -174,5 +174,82 @@ describe("Syncing two devices", () => {
     expect(await phone.sync("07:10")).toEqual({ ok: true, changedLocally: false });
     expect(await mac.sync("07:20")).toEqual({ ok: true, changedLocally: true });
     expect(await mac.sync("07:30")).toEqual({ ok: true, changedLocally: false });
+  });
+});
+
+/** Wraps a Remote so a test can hold each pull until it lets it go. */
+class HeldRemote implements Remote {
+  pulls = 0;
+  running = 0;
+  mostAtOnce = 0;
+  private release: (() => void) | null = null;
+  private pullStarted: (() => void) | null = null;
+
+  constructor(private readonly inner: Remote) {}
+
+  /** Resolves once a pull is waiting to be let go. */
+  waitForPull() {
+    return new Promise<void>((resolve) => (this.pullStarted = resolve));
+  }
+
+  letGo() {
+    this.release?.();
+  }
+
+  push(changes: SyncData) {
+    return this.inner.push(changes);
+  }
+
+  async pull(cursor: string | null) {
+    this.pulls += 1;
+    this.running += 1;
+    this.mostAtOnce = Math.max(this.mostAtOnce, this.running);
+    await new Promise<void>((resolve) => {
+      this.release = resolve;
+      this.pullStarted?.();
+    });
+    try {
+      return await this.inner.pull(cursor);
+    } finally {
+      this.running -= 1;
+    }
+  }
+}
+
+describe("Overlapping syncs", () => {
+  it("runs sync calls made during a sync as one follow-up, which pushes changes made meanwhile", async () => {
+    const remote = new InMemoryRemote();
+    const held = new HeldRemote(remote);
+    const replica = new InMemoryReplica();
+    let now = at("07:10");
+    const engine = createSyncEngine({ replica, remote: held, now: () => now });
+    const mac = new Device(remote);
+    await replica.update(() => ({
+      ...nothing,
+      logs: [{ id: "a", timestamp: at("07:00"), updatedAt: at("07:00"), deleted: false }],
+    }));
+
+    const firstPulling = held.waitForPull();
+    const first = engine.sync();
+    await firstPulling;
+    const second = engine.sync();
+    const third = engine.sync();
+    now = at("07:15");
+    await replica.update(() => ({
+      ...nothing,
+      logs: [{ id: "b", timestamp: at("07:15"), updatedAt: at("07:15"), deleted: false }],
+    }));
+
+    const followUpPulling = held.waitForPull();
+    held.letGo();
+    await followUpPulling;
+    held.letGo();
+    const results = await Promise.all([first, second, third]);
+
+    expect(results.map((result) => result.ok)).toEqual([true, true, true]);
+    expect(held.pulls).toBe(2);
+    expect(held.mostAtOnce).toBe(1);
+    await mac.sync("07:30");
+    expect(await mac.logIds()).toEqual(["a", "b"]);
   });
 });

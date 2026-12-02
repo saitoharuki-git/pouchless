@@ -42,3 +42,12 @@ export const formatEuro = (cents: number): string => euro.format(cents / 100);
 /** A Can Price as a text input's value, e.g. "4.90". */
 export const formatPriceInput = (cents: number): string =>
   `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+
+/** When sync last succeeded, e.g. "Dec 2, 14:05". */
+export const formatSyncedAt = (moment: Date): string =>
+  moment.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });

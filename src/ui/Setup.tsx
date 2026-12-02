@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   computeSnapshot,
   parseBaseline,
@@ -13,11 +13,14 @@ type Props = {
   /** When the screen was last rendered; the preview's Plan starts on its Day. */
   clock: Clock;
   onStart: (choice: PlanChoice) => Promise<void>;
+  /** Sign-in and sync status; null when sync is off. */
+  syncSection: ReactNode;
 };
 
-export function Setup({ clock, onStart }: Props) {
+export function Setup({ clock, onStart, syncSection }: Props) {
   const [baselineText, setBaselineText] = useState("");
   const [pace, setPace] = useState<Pace>("steady");
+  const [showSync, setShowSync] = useState(false);
 
   const baseline = parseBaseline(baselineText);
 
@@ -52,6 +55,15 @@ export function Setup({ clock, onStart }: Props) {
           Start
         </button>
       </form>
+
+      {syncSection &&
+        (showSync ? (
+          syncSection
+        ) : (
+          <button className="open-plan" onClick={() => setShowSync(true)}>
+            Already use Pouchless? Sign in
+          </button>
+        ))}
     </main>
   );
 }

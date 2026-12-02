@@ -23,6 +23,8 @@ Pouchless can sync your data between devices through a free Supabase project (se
 
 To set it up, run [`scripts/supabase-setup.sh`](scripts/supabase-setup.sh) from a Mac with `gh` logged in. It walks you through creating the Supabase project, running [`supabase/schema.sql`](supabase/schema.sql), setting the sign-in email to send a 6-digit code, and saving the project URL and publishable key. They go to `.env.local` for local builds and to the GitHub repository variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for the deploy, and the wizard then reruns the deploy. `.env.example` lists the two values.
 
+Then open **Settings → Sync** on each device and sign in with your email and the 6-digit code it receives. On a new device you can sign in from the setup screen instead, to pick up your existing Plan.
+
 A free project pauses after a week with no requests. The app keeps working locally while it's paused, and syncs again once you resume it from the Supabase dashboard.
 
 ## Install on the iPhone
