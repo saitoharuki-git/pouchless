@@ -17,6 +17,14 @@ Each deploy after that: push to `main`, and the app appears at `https://<user>.g
 
 To try the production build locally, including the service worker: `npm run build`, then `npm run preview`.
 
+## Sync
+
+Pouchless can sync your data between devices through a free Supabase project (see `docs/adr/0003-sync-through-supabase.md`). Without one, the app works as before, on one device.
+
+To set it up, run [`scripts/supabase-setup.sh`](scripts/supabase-setup.sh) from a Mac with `gh` logged in. It walks you through creating the Supabase project, running [`supabase/schema.sql`](supabase/schema.sql), setting the sign-in email to send a 6-digit code, and saving the project URL and publishable key. They go to `.env.local` for local builds and to the GitHub repository variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for the deploy, and the wizard then reruns the deploy. `.env.example` lists the two values.
+
+A free project pauses after a week with no requests. The app keeps working locally while it's paused, and syncs again once you resume it from the Supabase dashboard.
+
 ## Install on the iPhone
 
 1. Open the deployed URL in Safari.
