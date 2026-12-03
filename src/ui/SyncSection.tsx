@@ -25,7 +25,7 @@ export function SyncSection({ sync, status }: { sync: SyncService; status: SyncS
             Sign in on each of your devices to keep the same Logs, Plan and Purchases on all of
             them.
           </p>
-          <SignIn onSendCode={sync.sendCode} onVerifyCode={sync.verifyCode} />
+          <SignIn onSignIn={sync.signIn} onCreateAccount={sync.createAccount} />
         </>
       )}
       {status.kind === "signedIn" && (

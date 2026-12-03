@@ -1,6 +1,7 @@
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import type { SupabaseConfig } from "./config";
 import { createSyncEngine, type Replica } from "./engine";
+import { CONFIRM_EMAIL_IS_ON, describeError } from "./messages";
 import { connectSupabase, supabaseRemote } from "./supabase";
 
 /** What Settings shows about sync. */
@@ -37,10 +38,10 @@ export type SyncService = {
    * caused are done, whether it succeeded or not. Resolves at once otherwise.
    */
   syncNow(): Promise<void>;
-  /** Emails a sign-in code to `email`; resolves to an error message, or null when sent. */
-  sendCode(email: string): Promise<string | null>;
-  /** Signs in with the emailed code; resolves to an error message, or null when signed in. */
-  verifyCode(email: string, code: string): Promise<string | null>;
+  /** Signs in to an existing account; resolves to an error message, or null when signed in. */
+  signIn(email: string, password: string): Promise<string | null>;
+  /** Creates an account and signs in; resolves to an error message, or null when signed in. */
+  createAccount(email: string, password: string): Promise<string | null>;
   /** Signs this device out, keeping its data. */
   signOut(): Promise<void>;
 };
@@ -96,7 +97,7 @@ export function createSyncService(config: SupabaseConfig, replica: Replica): Syn
         updateSignedIn({ syncing: false, lastSyncedAt, error: null });
         if (result.changedLocally) await reload();
       } else {
-        updateSignedIn({ syncing: false, error: describeError(result.error) });
+        updateSignedIn({ syncing: false, error: describeError(result.error, navigator.onLine) });
       }
     });
   }
@@ -152,15 +153,17 @@ export function createSyncService(config: SupabaseConfig, replica: Replica): Syn
       await syncing.catch(() => {});
     },
 
-    async sendCode(email) {
-      // No redirect: the email shows a 6-digit code, typed back into the app.
-      const { error } = await client.auth.signInWithOtp({ email });
-      return error ? describeError(error) : null;
+    async signIn(email, password) {
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      return error ? describeError(error, navigator.onLine) : null;
     },
 
-    async verifyCode(email, code) {
-      const { error } = await client.auth.verifyOtp({ email, token: code, type: "email" });
-      return error ? describeError(error) : null;
+    async createAccount(email, password) {
+      const { data, error } = await client.auth.signUp({ email, password });
+      if (error) return describeError(error, navigator.onLine);
+      // With "Confirm email" on, Supabase makes the account but no session,
+      // and would email a link the home-screen app can't use (ADR-0003).
+      return data.session === null ? CONFIRM_EMAIL_IS_ON : null;
     },
 
     async signOut() {
@@ -173,17 +176,4 @@ export function createSyncService(config: SupabaseConfig, replica: Replica): Syn
       await replica.saveSyncState({ cursor: null, lastSyncedAt: null });
     },
   };
-}
-
-/** What went wrong, for the user. */
-function describeError(error: unknown): string {
-  if (!navigator.onLine) return "You're offline.";
-  const message =
-    typeof error === "object" && error !== null && "message" in error
-      ? String(error.message)
-      : String(error);
-  // A network failure: fetch's message differs by browser ("Failed to fetch",
-  // "Load failed", "NetworkError when attempting to fetch resource.").
-  if (/fetch|load failed|network/i.test(message)) return "Couldn't reach the sync server.";
-  return message;
 }

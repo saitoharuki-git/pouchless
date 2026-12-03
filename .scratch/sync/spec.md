@@ -8,11 +8,11 @@ My data lives only in the browser that created it, so my iPhone and my Mac each 
 
 ## Solution
 
-I sign in once on each device with my email and a 6-digit code. From then on every change I make (a Log, a deleted Log, a Purchase, a New Plan, an Adjustment, a setting) reaches my other devices automatically. The app still opens and logs with no connection, and catches up when it's back online. See ADR-0003.
+I sign in once on each device with my email and a password. From then on every change I make (a Log, a deleted Log, a Purchase, a New Plan, an Adjustment, a setting) reaches my other devices automatically. The app still opens and logs with no connection, and catches up when it's back online. See ADR-0003.
 
 ## User Stories
 
-1. As a user, I want to sign in with my email and a 6-digit code, so that I don't need a password and the sign-in works inside the home-screen app.
+1. As a user, I want to sign in with my email and a password that iCloud Keychain fills in, so that the sign-in works inside the home-screen app and needs no email.
 2. As a user, I want to sign in from the Setup screen on a new device, so that it picks up my existing Plan instead of making me set one up.
 3. As a user, I want a Log or Purchase made on one device to appear on the other, so that both show the same counts, Streak and spending.
 4. As a user, I want a deleted Log or Purchase to disappear on every device.
@@ -29,7 +29,7 @@ I sign in once on each device with my email and a 6-digit code. From then on eve
 - **Sync engine**: talks to the server through a small `Remote` interface (push changed records, pull records changed since a cursor), so it's tested against an in-memory fake. It pushes local changes made since the last successful sync and pulls remote changes since its cursor, then merges into IndexedDB. It runs on startup, when the app becomes visible, when the device comes online, and shortly after each local write. A failed sync is retried on the next trigger and never blocks the UI.
 - **Server**: Supabase Postgres tables `logs`, `purchases` (one row per record) and `values` (one row per user and key: `plans`, `dayStart`, `canPrice`, JSON value). Every row has `user_id` (default `auth.uid()`) and `updated_at`; Row Level Security allows each user only their own rows. The schema lives in `supabase/schema.sql`.
 - **Config**: `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` at build time, from `.env.local` locally and GitHub Actions repository variables in CI. If either is missing, sync is off and the app behaves as before.
-- **Sign-in**: Supabase email OTP (6-digit code). The Supabase email template must show `{{ .Token }}`; the setup wizard covers it.
+- **Sign-in**: Supabase email and password: Create account (`signUp`) on first use, then Sign in (`signInWithPassword`). The Supabase project must have "Confirm email" turned off for the Email provider, so sign-up returns a session and no email is sent; the setup wizard covers it.
 - **Backup import**: marks every existing local record deleted and writes the imported ones with a fresh `updatedAt`, so the replacement syncs to other devices.
 - **First sign-in on a device with data**: merge both ways by the rule above.
 
