@@ -241,6 +241,9 @@ banner "Pouchless sync: Supabase setup"
 # ── 1 ──────────────────────────────────────────────────────────────────────
 stage "Create the Supabase project"
 say "Sync runs through a free Supabase project (docs/adr/0003-sync-through-supabase.md)."
+if confirm "Have you already created the Supabase project?"; then
+  printf '  %s✓%s skipping project creation\n' "$GREEN" "$RESET"
+else
 open_url "$DASHBOARD/new/_"
 step "Sign in, or sign up for a free account if you have none (GitHub sign-in works)."
 step "If asked, create an organization on the Free plan."
@@ -253,33 +256,38 @@ step "Leave the Data API on. 'Automatically expose new tables' can stay as it is
 note "  the schema grants its tables explicitly."
 step "Click Create new project and wait until it finishes setting up (a minute or two)."
 pause "Press Enter once the project dashboard has loaded."
+fi
 
 # ── 2 ──────────────────────────────────────────────────────────────────────
 stage "Copy the project URL and publishable key"
-say "The app needs these two at build time. Both are public by design; Row Level"
-say "Security is what keeps your data yours."
-step "On the project's page, click Connect at the top (or open the link below"
-step "and pick your project)."
-open_url "$DASHBOARD/project/_?showConnect=true&framework=react&connectTab=frameworks"
-step "Under the React / Vite snippet, copy the value of VITE_SUPABASE_URL"
-step "(looks like https://abcdefghijklmnop.supabase.co)."
+say "The app needs two values. Both are public by design; Row Level Security"
+say "is what keeps your data yours."
+say ""
+say "${BOLD}First, the project URL${RESET}"
+step "Open your project's home page in Supabase (click the project name at the top)."
+step "Under the big project name there's a URL ending in .supabase.co,"
+step "with a Copy button next to it. Click Copy."
+note "  If a 'Connect to your project' panel is open, close it with the × first."
 while true; do
-  ask VITE_SUPABASE_URL "Paste the project URL:"
+  ask VITE_SUPABASE_URL "Paste the project URL here and press Enter:"
   VITE_SUPABASE_URL="${VITE_SUPABASE_URL%/}"
   [[ "$VITE_SUPABASE_URL" =~ ^https://([a-z0-9]+)\.supabase\.co$ ]] && break
   warn "that doesn't look like https://<project-ref>.supabase.co; try again."
 done
 PROJECT_REF="${BASH_REMATCH[1]}"
-step "Now copy VITE_SUPABASE_PUBLISHABLE_KEY (starts with sb_publishable_)."
-note "  Not the legacy anon key (a long eyJ… token), and never a secret key (sb_secret_)."
+say ""
+say "${BOLD}Now the publishable key${RESET}"
+open_url "$DASHBOARD/project/$PROJECT_REF/settings/api-keys"
+step "On the API Keys page that just opened, find 'Publishable key'."
+step "Click the copy icon next to the key that starts with sb_publishable_."
+note "  Never the secret key (sb_secret_), and not the legacy anon key (eyJ…)."
 while true; do
-  ask VITE_SUPABASE_PUBLISHABLE_KEY "Paste the publishable key:"
+  ask VITE_SUPABASE_PUBLISHABLE_KEY "Paste the publishable key here and press Enter:"
   [[ "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] && break
   if [[ "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_secret_* ]]; then
     warn "that's a secret key: it must never go into the app. Copy the publishable one."
   else
-    warn "a publishable key starts with sb_publishable_. All keys are under"
-    warn "Settings → API Keys: $DASHBOARD/project/$PROJECT_REF/settings/api-keys"
+    warn "a publishable key starts with sb_publishable_; try again."
   fi
 done
 write_env VITE_SUPABASE_URL "$VITE_SUPABASE_URL"
