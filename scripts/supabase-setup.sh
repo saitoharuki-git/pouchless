@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=6
+TOTAL_STAGES=5
 
 # Run from the repo root, whatever the caller's directory, so the paths below
 # and gh's repo detection work.
@@ -217,24 +217,6 @@ copy_file() {
     warn "couldn't reach the clipboard: open $1 and copy all of it"
   fi
 }
-
-# copy_text TEXT puts text on the clipboard, or prints it to copy by hand.
-copy_text() {
-  if command -v pbcopy >/dev/null 2>&1 && printf '%s' "$1" | pbcopy; then
-    printf '  %s✓ copied%s the template body to the clipboard\n' "$GREEN" "$RESET"
-  else
-    warn "couldn't reach the clipboard: copy this by hand:"
-    printf '%s\n' "$1"
-  fi
-}
-
-TEMPLATE_BODY='<h2>Your Pouchless sign-in code</h2>
-
-<p>Enter this code in Pouchless:</p>
-
-<p style="font-size: 28px; letter-spacing: 4px"><strong>{{ .Token }}</strong></p>
-
-<p>If you didn'"'"'t ask to sign in, ignore this email.</p>'
 
 banner "Pouchless sync: Supabase setup"
 
@@ -262,6 +244,8 @@ fi
 stage "Copy the project URL and publishable key"
 say "The app needs two values. Both are public by design; Row Level Security"
 say "is what keeps your data yours."
+say "Already saved them to .env.local on an earlier run? Just press Enter at each"
+say "prompt to keep the current value."
 say ""
 say "${BOLD}First, the project URL${RESET}"
 step "Open your project's home page in Supabase (click the project name at the top)."
@@ -302,7 +286,7 @@ say "supabase/schema.sql creates the logs, purchases and values tables with Row"
 say "Level Security. It's safe to run again."
 copy_file supabase/schema.sql
 open_url "$DASHBOARD/project/$PROJECT_REF/sql/new"
-step "In the SQL Editor's new query, paste (Cmd-V) and click Run."
+step "In the SQL Editor's new query, paste with ⌘ Command + V and click Run."
 step "If it warns about a destructive operation (the 'drop policy if exists' lines),"
 step "confirm: they only replace this schema's own policies."
 step "Expect: Success. No rows returned."
@@ -310,32 +294,19 @@ step "Check: the Table Editor now lists logs, purchases and values."
 pause "Press Enter once the query succeeded."
 
 # ── 4 ──────────────────────────────────────────────────────────────────────
-stage "Email template: Magic link or OTP"
-say "Pouchless signs in with a 6-digit code, not a link: a link would open in"
-say "Safari, whose storage is separate from the home-screen app's."
-say "Returning users get this template."
-copy_text "$TEMPLATE_BODY"
-open_url "$DASHBOARD/project/$PROJECT_REF/auth/templates/magic-link-or-otp"
-step "Subject: Your Pouchless sign-in code"
-step "Body: select all of it, press ⌘ Command + A, then ⌘ Command + V to replace it. The body must contain"
-step "{{ .Token }} and no link, or the email would offer the link instead."
+stage "Turn off Confirm email"
+say "Pouchless signs in with an email and password and sends no email. With"
+say "Confirm email on, a new account would wait for a link that opens in Safari,"
+say "whose storage is separate from the home-screen app's."
+open_url "$DASHBOARD/project/$PROJECT_REF/auth/providers"
+step "On the Sign In / Providers page that just opened, click Email."
+step "Turn off 'Confirm email'. Leave the Email provider itself enabled."
 step "Click Save."
+note "  Without confirmation, anyone who knows your address could create the"
+note "  account first, so create yours in the app right after this wizard."
 pause "Press Enter once it's saved."
 
 # ── 5 ──────────────────────────────────────────────────────────────────────
-stage "Email template: Confirm sign up"
-say "Your first sign-in, before the address is confirmed, gets this template"
-say "instead, so it needs the code too."
-copy_text "$TEMPLATE_BODY"
-open_url "$DASHBOARD/project/$PROJECT_REF/auth/templates/confirm-sign-up"
-step "Subject: Your Pouchless sign-in code"
-step "Body: select all of it, press ⌘ Command + A, then ⌘ Command + V to replace it, then click Save."
-note "  Supabase's built-in email sends at most 2 emails an hour per project, and"
-note "  one code per address a minute. That's plenty for one person, but don't"
-note "  burn them on repeated test sign-ins."
-pause "Press Enter once it's saved."
-
-# ── 6 ──────────────────────────────────────────────────────────────────────
 stage "Rebuild the deployed app"
 say "The deployed app only picks up the two GitHub variables when it's rebuilt."
 say "Locally, npm run dev and npm run build read .env.local already."
@@ -356,7 +327,7 @@ pause "Press Enter to finish."
 
 finish
 note "Project: $DASHBOARD/project/$PROJECT_REF"
-note "Sign in from Setup or Settings in the app with your email and the 6-digit code."
+note "In the app, open Setup or Settings, choose Create account, and pick a password."
 printf '\n'
 }
 

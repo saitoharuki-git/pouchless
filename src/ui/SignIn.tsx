@@ -1,17 +1,21 @@
 import { useState, type FormEvent } from "react";
 
 type Props = {
-  /** Emails a sign-in code; resolves to an error message, or null when sent. */
-  onSendCode: (email: string) => Promise<string | null>;
-  /** Signs in with the code; resolves to an error message, or null when signed in. */
-  onVerifyCode: (email: string, code: string) => Promise<string | null>;
+  /** Signs in to an existing account; resolves to an error message, or null when signed in. */
+  onSignIn: (email: string, password: string) => Promise<string | null>;
+  /** Creates an account and signs in; resolves to an error message, or null when signed in. */
+  onCreateAccount: (email: string, password: string) => Promise<string | null>;
 };
 
-/** Sign-in by email: the email address, then the 6-digit code emailed to it. */
-export function SignIn({ onSendCode, onVerifyCode }: Props) {
+/**
+ * Sign-in with email and password, or creating the account on first use. The
+ * password field's autocomplete follows the choice, so iCloud Keychain fills
+ * a saved password when signing in and offers to save a new one.
+ */
+export function SignIn({ onSignIn, onCreateAccount }: Props) {
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<"signIn" | "createAccount">("signIn");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,65 +23,50 @@ export function SignIn({ onSendCode, onVerifyCode }: Props) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const failure =
-      step === "email" ? await onSendCode(email.trim()) : await onVerifyCode(email.trim(), code);
+    const act = mode === "signIn" ? onSignIn : onCreateAccount;
+    const failure = await act(email.trim(), password);
     setBusy(false);
     setError(failure);
-    if (failure === null && step === "email") setStep("code");
+  }
+
+  function switchMode() {
+    setMode(mode === "signIn" ? "createAccount" : "signIn");
+    setError(null);
   }
 
   return (
     <form className="sign-in" onSubmit={(event) => void submit(event)}>
-      {step === "email" ? (
-        <label className="field">
-          <span>Email</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </label>
-      ) : (
-        <>
-          <p className="note">We emailed a 6-digit code to {email.trim()}.</p>
-          <label className="field">
-            <span>Code</span>
-            <input
-              type="text"
-              required
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
-            />
-          </label>
-        </>
-      )}
+      <label className="field">
+        <span>Email</span>
+        <input
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span>Password</span>
+        <input
+          type="password"
+          required
+          autoComplete={mode === "signIn" ? "current-password" : "new-password"}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </label>
       {error !== null && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       <div className="confirm-buttons">
-        {step === "code" && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setStep("email");
-              setCode("");
-              setError(null);
-            }}
-          >
-            Change email
-          </button>
-        )}
+        <button type="button" disabled={busy} onClick={switchMode}>
+          {mode === "signIn" ? "New here? Create account" : "Have an account? Sign in"}
+        </button>
         <button type="submit" className="primary" disabled={busy}>
-          {step === "email" ? "Email me a code" : "Sign in"}
+          {mode === "signIn" ? "Sign in" : "Create account"}
         </button>
       </div>
     </form>
