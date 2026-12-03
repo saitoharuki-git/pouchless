@@ -2,7 +2,7 @@
 
 **What to build:** Nothing new: run the setup wizard, deploy, and check sync end to end against the real Supabase project.
 
-**Blocked by:** 03
+**Blocked by:** 03, 05
 
 **Status:** ready-for-human
 
